@@ -1,0 +1,150 @@
+Metadata-Version: 2.4
+Name: cfss
+Version: 1.0.0
+Summary: Causal Feature Selection System using Do-Calculus Approximation
+Author: CFSS Team
+Classifier: Development Status :: 4 - Beta
+Classifier: Intended Audience :: Science/Research
+Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.9
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=1.24.0
+Requires-Dist: pandas>=2.0.0
+Requires-Dist: scikit-learn>=1.3.0
+Requires-Dist: scipy>=1.11.0
+Requires-Dist: networkx>=3.1
+Requires-Dist: pgmpy>=0.0.21
+Requires-Dist: matplotlib>=3.7.0
+Requires-Dist: seaborn>=0.12.0
+Requires-Dist: flask>=3.0.0
+Requires-Dist: flask-cors>=4.0.0
+Requires-Dist: joblib>=1.3.0
+Requires-Dist: pytest>=7.4.0
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4.0; extra == "dev"
+Requires-Dist: pytest-cov>=4.1.0; extra == "dev"
+Provides-Extra: dashboard
+Requires-Dist: flask>=3.0.0; extra == "dashboard"
+Requires-Dist: flask-cors>=4.0.0; extra == "dashboard"
+Dynamic: author
+Dynamic: classifier
+Dynamic: description
+Dynamic: description-content-type
+Dynamic: provides-extra
+Dynamic: requires-dist
+Dynamic: requires-python
+Dynamic: summary
+
+# Causal Feature Selection System (CFSS)
+
+A machine learning feature selection system that selects input variables based on **estimated causal interventional effects** (do-calculus) rather than observational statistical correlation.
+
+This implements the methods described in the "Causal Feature Selection System Using Do-Calculus Approximation in Machine Learning Pipelines" patent disclosure.
+
+## Why Causal Feature Selection?
+
+Traditional feature selection methods (LASSO, Random Forests, Mutual Information) rely entirely on correlation. This leads to failure modes:
+- **Spurious Correlations:** Selecting features that only correlate with the target due to a shared hidden confounder.
+- **Interventional Blindness:** In decision support (healthcare, finance), we need to know what happens if we *intervene* on a feature, not just observe it.
+
+CFSS answers: *"If we forcibly set feature X to a value, does the target Y actually change?"*
+
+## Architecture (5 Steps)
+
+1. **Causal Graph Inference:** Automatically infers a DAG using the PC algorithm.
+2. **Identifiability Checker:** Determines if $P(Y | do(X))$ is identifiable via backdoor/frontdoor criteria.
+3. **Do-Calculus Engine:** Approximates causal effects using stratified adjustment, regression, or IPW.
+4. **Rank & Filter:** Filters out statistically insignificant effects (bootstrap CIs) and ranks by effect size.
+5. **Pipeline Integration:** Drop-in `scikit-learn` compatible transformer.
+
+## Installation
+
+### Using Conda (Recommended)
+You can create a fully configured Conda environment using the provided `environment.yml` file:
+
+```bash
+# Clone the repository
+cd cfss
+
+# Create the conda environment
+conda env create -f environment.yml
+
+# Activate the environment
+conda activate cfss-env
+```
+
+### Using pip
+```bash
+# Clone the repository
+cd cfss
+
+# Install the library and dependencies
+pip install -e .
+
+# For development and testing
+pip install -e .[dev]
+
+# For the web dashboard
+pip install -e .[dashboard]
+```
+
+## Quick Start (scikit-learn API)
+
+CFSS is designed as a standard `scikit-learn` transformer:
+
+```python
+import pandas as pd
+from cfss import CausalFeatureSelector
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LinearRegression
+
+# Load data
+X = pd.read_csv("features.csv")
+y = pd.read_csv("target.csv")["target"]
+
+# Initialize CFSS (e.g., select top 10 causal features)
+causal_selector = CausalFeatureSelector(
+    method="pc", 
+    top_k=10, 
+    n_bootstrap=500
+)
+
+# Use inside a standard ML pipeline
+pipeline = Pipeline([
+    ("feature_selection", causal_selector),
+    ("model", LinearRegression())
+])
+
+pipeline.fit(X, y)
+
+# Inspect selected features
+print("Selected Features:", causal_selector.selected_features_)
+print(causal_selector.get_report())
+```
+
+## Demo & Dashboard
+
+### Run the Python Demo
+Demonstrates CFSS vs LASSO vs Correlation on synthetic data with known confounders:
+```bash
+python demo/demo_cfss.py
+```
+
+### Run the Web Dashboard
+Interactive UI to visualize the inferred causal DAG and effect sizes:
+```bash
+python dashboard/app.py
+```
+Then open `http://localhost:5000` in your browser.
+
+## Patent Claims Implemented
+- **Claim 1 (Method):** Full 5-step pipeline including DAG inference, identifiability, and do-calculus estimation.
+- **Claim 2 (System):** Modular architecture and `sklearn` transformer interface.
+- **Claim 3 (Graph Caching):** Schema fingerprinting and cache invalidation implemented in `cfss/cache.py`.
+- **Claim 4 (Identifiability Flagging):** Human-readable explanations for non-identifiable features.
+- **Claim 5 (Confidence Filtration):** Bootstrap CIs used to filter out noise features.
