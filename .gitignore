@@ -1,0 +1,41 @@
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+cfss-env/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# IDEs / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated project files
+output/
+demo/output/
+sample_medical_data.csv
+pip_out.txt
+test_out.txt
+*.log
+
+# Caching & Packaging
+joblib/
+.cfss_cache/
+cfss.egg-info/
+build/
+dist/

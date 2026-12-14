@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="CFSS — Causal Feature Selection System Dashboard. Select ML features based on causal interventional effects.">
+    <title>CFSS — Causal Feature Selection Dashboard</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="spinner-overlay" class="spinner-overlay">
+        <div class="spinner"></div>
+        <div id="spinner-text" class="spinner-text">Running CFSS pipeline...</div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-brand">
+            <div class="logo">C</div>
+            <div>
+                <h1>CFSS Dashboard</h1>
+                <div class="subtitle">Causal Feature Selection System — Do-Calculus Approximation Engine</div>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-accent" onclick="runDemo()">▶ Run Demo</button>
+            <button class="btn btn-primary" onclick="uploadAndAnalyze()">⬆ Analyze Dataset</button>
+        </div>
+    </header>
+
+    <main class="main">
+
+        <!-- Pipeline Stepper -->
+        <div class="pipeline-stepper">
+            <div class="step" id="step-1">
+                <div class="step-number">1</div>
+                <div class="step-label">DAG Inference</div>
+            </div>
+            <div class="step-connector"></div>
+            <div class="step" id="step-2">
+                <div class="step-number">2</div>
+                <div class="step-label">Identifiability</div>
+            </div>
+            <div class="step-connector"></div>
+            <div class="step" id="step-3">
+                <div class="step-number">3</div>
+                <div class="step-label">Do-Calculus</div>
+            </div>
+            <div class="step-connector"></div>
+            <div class="step" id="step-4">
+                <div class="step-number">4</div>
+                <div class="step-label">Rank & Filter</div>
+            </div>
+            <div class="step-connector"></div>
+            <div class="step" id="step-5">
+                <div class="step-number">5</div>
+                <div class="step-label">Output</div>
+            </div>
+        </div>
+
+        <!-- Upload Area -->
+        <div id="upload-area" class="upload-area">
+            <div class="upload-icon">📁</div>
+            <p>Drop a CSV file here or click to browse</p>
+            <div class="upload-hint">Last column will be used as target unless specified below</div>
+            <input type="file" id="file-input" accept=".csv" style="display:none">
+            <div style="margin-top: 12px;">
+                <input type="text" id="target-input" placeholder="Target column name (optional)"
+                    style="padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+                    background: rgba(0,0,0,0.3); color: #e8e8f0; font-family: 'Inter', sans-serif;
+                    font-size: 13px; width: 260px; outline: none;"
+                    onclick="event.stopPropagation()">
+            </div>
+        </div>
+
+        <!-- Results Section (hidden until analysis runs) -->
+        <div id="results-section" style="display: none;">
+
+            <!-- Stats Bar -->
+            <div class="stats-bar">
+                <div class="stat-card">
+                    <div class="stat-label">Total Features</div>
+                    <div class="stat-value" id="stat-total">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Identifiable</div>
+                    <div class="stat-value" id="stat-identifiable">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Causally Selected</div>
+                    <div class="stat-value" id="stat-selected">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Samples</div>
+                    <div class="stat-value" id="stat-samples">—</div>
+                </div>
+            </div>
+
+            <!-- DAG + Effect Chart -->
+            <div class="content-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>🔗 Inferred Causal DAG</h3>
+                        <span style="font-size:11px; color: var(--text-muted);">Drag nodes to rearrange</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="dag-container"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>📊 Causal Effect Ranking</h3>
+                    </div>
+                    <div class="card-body" style="max-height:500px; overflow-y:auto;">
+                        <div id="effect-chart"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feature Details Table -->
+            <div class="content-grid full-width">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>📋 Feature Details</h3>
+                    </div>
+                    <div class="card-body">
+                        <table class="feature-table">
+                            <thead>
+                                <tr>
+                                    <th>Feature</th>
+                                    <th>ATE</th>
+                                    <th>95% CI</th>
+                                    <th>Strategy</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="feature-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Full Report -->
+            <div class="content-grid full-width" style="margin-top: 24px;">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>📝 Full Pipeline Report</h3>
+                    </div>
+                    <div class="card-body">
+                        <pre class="report-pre" id="report-content"></pre>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
