@@ -1,0 +1,21 @@
+{
+  "mode": "full",
+  "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "n_folds": 5,
+  "n_bootstrap": 200,
+  "top_k": 5,
+  "max_cond_vars": 3,
+  "max_features_prefilter": 15,
+  "real_subsample_max": 2500,
+  "bn_names": ["asia", "sachs", "child", "insurance", "alarm"],
+  "bn_sample_sizes": [200, 500, 1000, 5000],
+  "bn_seeds": [0, 1, 2, 3, 4],
+  "synth_sample_sizes": [200, 500, 1000, 5000],
+  "synth_confounding": [0.0, 0.5, 1.0, 2.0],
+  "synth_nodes": [20, 40, 80],
+  "synth_seeds": [0, 1, 2, 3, 4],
+  "stability_bootstraps": 20,
+  "scalability_features": [10, 20, 40, 80, 120, 160, 200],
+  "scalability_samples": [200, 500, 1000, 2500, 5000, 10000],
+  "n_jobs_outer": 4
+}

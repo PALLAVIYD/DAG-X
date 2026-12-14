@@ -1,0 +1,23 @@
+\begin{table}[htbp]
+\centering
+\caption{Ground-truth feature recovery (mean $\pm$ std) on \texttt{pgmpy} Bayesian networks ($n=5000$) and synthetic SCMs ($n=5000$, confounding $=1.0$).}
+\label{tab:recovery}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Method & BN Prec. (Pa) & BN Rec. (Pa) & BN F1 (Pa) & BN F1 (MB) & SCM F1 (Pa) & SCM Spurious Sel. \\
+\midrule
+DAG-X (Ours) & 0.392 $\pm$ 0.324 & 0.480 $\pm$ 0.357 & 0.414 $\pm$ 0.304 & 0.493 $\pm$ 0.270 & 0.667 $\pm$ 0.136 & 1.00 $\pm$ 0.82 \\
+All Features & 0.183 $\pm$ 0.091 & 1.000 $\pm$ 0.000 & 0.301 $\pm$ 0.127 & 0.524 $\pm$ 0.198 & 0.538 $\pm$ 0.000 & 4.00 $\pm$ 0.00 \\
+Correlation & 0.328 $\pm$ 0.190 & 0.617 $\pm$ 0.355 & 0.421 $\pm$ 0.240 & 0.660 $\pm$ 0.170 & 0.250 $\pm$ 0.180 & 3.30 $\pm$ 1.06 \\
+Mutual Info & 0.280 $\pm$ 0.208 & 0.567 $\pm$ 0.397 & 0.371 $\pm$ 0.267 & 0.533 $\pm$ 0.215 & 0.267 $\pm$ 0.179 & 3.00 $\pm$ 1.15 \\
+LASSO & 0.360 $\pm$ 0.153 & 0.667 $\pm$ 0.285 & 0.460 $\pm$ 0.189 & 0.732 $\pm$ 0.158 & 0.833 $\pm$ 0.000 & 0.00 $\pm$ 0.00 \\
+RF Importance & 0.360 $\pm$ 0.153 & 0.667 $\pm$ 0.285 & 0.460 $\pm$ 0.189 & 0.658 $\pm$ 0.175 & 0.650 $\pm$ 0.053 & 1.10 $\pm$ 0.32 \\
+Permutation Imp. & 0.352 $\pm$ 0.176 & 0.680 $\pm$ 0.362 & 0.457 $\pm$ 0.228 & 0.695 $\pm$ 0.188 & 0.800 $\pm$ 0.070 & 0.20 $\pm$ 0.42 \\
+SHAP (Tree) & 0.400 $\pm$ 0.129 & 0.767 $\pm$ 0.297 & 0.517 $\pm$ 0.169 & 0.698 $\pm$ 0.180 & 0.667 $\pm$ 0.079 & 1.00 $\pm$ 0.47 \\
+mRMR & 0.304 $\pm$ 0.117 & 0.587 $\pm$ 0.267 & 0.395 $\pm$ 0.155 & 0.537 $\pm$ 0.170 & 0.667 $\pm$ 0.000 & 1.00 $\pm$ 0.00 \\
+IAMB (MB) & 0.339 $\pm$ 0.129 & 0.600 $\pm$ 0.231 & 0.426 $\pm$ 0.153 & 0.673 $\pm$ 0.151 & 0.833 $\pm$ 0.000 & 0.00 $\pm$ 0.00 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

@@ -1,0 +1,14 @@
+feature,estimated_effect,ci_low,ci_high,p_value,identifiable,strategy,significant,selected,explanation
+exang,0.33987807625866917,0.23721273470877183,0.47708468152447625,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {'cp'}.
+cp,0.21544917846219505,0.16370112110643903,0.2740388736001642,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {empty}.
+age,0.012320815259469079,0.0062034112064587475,0.017789503094311803,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {empty}.
+thalach,-0.004447913222197638,-0.006763055552021585,-0.0020386978785601243,0.0,True,regression,True,True,"Identifiable via backdoor. Adjustment set: {'exang', 'cp', 'age'}."
+sex,,,,,False,none,False,False,No causal path from 'sex' to 'heart_disease'.
+trestbps,,,,,False,none,False,False,No causal path from 'trestbps' to 'heart_disease'.
+chol,,,,,False,none,False,False,No causal path from 'chol' to 'heart_disease'.
+fbs,,,,,False,none,False,False,No causal path from 'fbs' to 'heart_disease'.
+restecg,,,,,False,none,False,False,No causal path from 'restecg' to 'heart_disease'.
+oldpeak,,,,,False,none,False,False,No causal path from 'oldpeak' to 'heart_disease'.
+slope,,,,,False,none,False,False,No causal path from 'slope' to 'heart_disease'.
+ca,,,,,False,none,False,False,No causal path from 'ca' to 'heart_disease'.
+thal,,,,,False,none,False,False,No causal path from 'thal' to 'heart_disease'.
