@@ -153,7 +153,7 @@ def main():
     )
     X_causal = selector.fit_transform(X, y)
 
-    print("\n" + selector.get_report())
+    print("\n" + selector.get_report_text())
 
     # --- Baselines ---
     print("\n" + "=" * 70)

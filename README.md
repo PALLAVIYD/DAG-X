@@ -85,6 +85,15 @@ print("Selected Features:", causal_selector.selected_features_)
 print(causal_selector.get_report())
 ```
 
+## Reproducing Tests and Checks
+
+Run the unit, leakage, ground-truth, and `scikit-learn` estimator compliance tests with:
+
+```bash
+pip install -e ".[dev]"
+pytest tests/ -v --tb=short
+```
+
 ## Demo & Dashboard
 
 ### Run the Python Demo

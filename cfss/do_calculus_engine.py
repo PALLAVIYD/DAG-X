@@ -30,7 +30,7 @@ from cfss.utils import (
 
 class DoCalculusEngine:
     """
-    Estimates causal effects P(Y|do(X)) using auto-selected adjustment methods.
+    Estimates causal effects P(Y|do(X)) using auto-selected or explicit adjustment methods.
 
     Parameters
     ----------
@@ -38,15 +38,34 @@ class DoCalculusEngine:
         Number of bootstrap resamples for confidence intervals.
     confidence_level : float, default=0.95
         Confidence level for bootstrap CIs.
-    random_state : int, default=42
+    random_state : int or None, default=42
         Random seed for reproducibility.
+    effect_estimator : {'auto', 'stratified', 'regression', 'ipw'}, default='auto'
+        Estimator used for backdoor-identifiable features.
+        'auto' uses stratified adjustment (legacy default);
+        'stratified' uses quantile-stratified mean differences;
+        'regression' uses OLS backdoor adjustment (Y ~ X + Z);
+        'ipw' uses logistic propensity-score inverse probability weighting.
+    use_bootstrap_ci : bool, default=True
+        If True, compute bootstrap CIs and set `significant` from CI exclusion of zero.
+        If False, skip bootstrapping and mark finite non-zero effects as significant.
     """
 
+    VALID_ESTIMATORS = ("auto", "stratified", "regression", "ipw")
+
     def __init__(self, n_bootstrap: int = 500, confidence_level: float = 0.95,
-                 random_state: int = 42):
+                 random_state: Optional[int] = 42, effect_estimator: str = "auto",
+                 use_bootstrap_ci: bool = True):
+        if effect_estimator not in self.VALID_ESTIMATORS:
+            raise ValueError(
+                f"Unknown effect_estimator '{effect_estimator}'. "
+                f"Choose from {self.VALID_ESTIMATORS}."
+            )
         self.n_bootstrap = n_bootstrap
         self.confidence_level = confidence_level
         self.random_state = random_state
+        self.effect_estimator = effect_estimator
+        self.use_bootstrap_ci = use_bootstrap_ci
 
     def estimate_all(self, data: pd.DataFrame,
                      identifiability_results: dict,
@@ -71,34 +90,89 @@ class DoCalculusEngine:
         strategy = id_result.strategy
         adj_set = id_result.adjustment_set
 
-        # Select estimator based on strategy
+        # Select estimator based on explicit choice or identifiability strategy
         if strategy == STRATEGY_BACKDOOR:
-            estimator_fn = lambda d: self._backdoor_adjustment(d, feature, target, adj_set)
+            if self.effect_estimator == "regression":
+                estimator_fn = lambda d: self._regression_adjustment(d, feature, target, adj_set)
+                used_strategy = "regression"
+            elif self.effect_estimator == "ipw":
+                estimator_fn = lambda d: self._ipw_estimate(d, feature, target, adj_set)
+                used_strategy = "ipw"
+            else:
+                estimator_fn = lambda d: self._backdoor_adjustment(d, feature, target, adj_set)
+                used_strategy = STRATEGY_BACKDOOR
         elif strategy == STRATEGY_FRONTDOOR:
             estimator_fn = lambda d: self._frontdoor_adjustment(d, feature, target, adj_set)
+            used_strategy = STRATEGY_FRONTDOOR
         elif strategy == STRATEGY_IPW:
             estimator_fn = lambda d: self._ipw_estimate(d, feature, target, adj_set)
+            used_strategy = STRATEGY_IPW
         else:
             return CausalEffectEstimate(feature=feature, effect_size=0.0,
                                         strategy_used=strategy, significant=False)
 
         # Point estimate
         try:
-            effect = estimator_fn(data)
+            effect = float(estimator_fn(data))
+            if not np.isfinite(effect):
+                effect = 0.0
         except Exception as e:
             logger.warning(f"  Estimation failed for {feature}: {e}")
             return CausalEffectEstimate(feature=feature, effect_size=0.0,
-                                        strategy_used=strategy, significant=False)
+                                        strategy_used=used_strategy, significant=False)
 
-        # Bootstrap confidence intervals
+        # Bootstrap confidence intervals (if enabled and n_bootstrap > 0)
+        if not self.use_bootstrap_ci or self.n_bootstrap <= 0:
+            significant = abs(effect) > 1e-12
+            return CausalEffectEstimate(
+                feature=feature, effect_size=effect,
+                ci_lower=effect, ci_upper=effect,
+                strategy_used=used_strategy, p_value=0.0 if significant else 1.0,
+                significant=significant,
+            )
+
         ci_lower, ci_upper, p_value = self._bootstrap_ci(data, estimator_fn)
         significant = not (ci_lower <= 0 <= ci_upper)
 
         return CausalEffectEstimate(
             feature=feature, effect_size=effect,
             ci_lower=ci_lower, ci_upper=ci_upper,
-            strategy_used=strategy, p_value=p_value, significant=significant,
+            strategy_used=used_strategy, p_value=p_value, significant=significant,
         )
+
+    @staticmethod
+    def _to_numeric_array(series: pd.Series) -> np.ndarray:
+        """Convert a pandas Series (including categorical/object/bool) to float array."""
+        if pd.api.types.is_numeric_dtype(series) and series.dtype != bool:
+            return series.to_numpy(dtype=float)
+        if series.dtype == bool:
+            return series.astype(int).to_numpy(dtype=float)
+        return pd.Categorical(series).codes.astype(float)
+
+    def _regression_adjustment(self, data: pd.DataFrame, feature: str,
+                               target: str, adjustment_set: set) -> float:
+        """
+        Parametric OLS backdoor adjustment: Y ~ X + Z.
+        Returns the estimated causal slope/difference coefficient on X.
+        """
+        from sklearn.linear_model import LinearRegression
+
+        x = self._to_numeric_array(data[feature])
+        y = self._to_numeric_array(data[target])
+
+        if np.std(x) < 1e-12 or np.std(y) < 1e-12:
+            return 0.0
+
+        adj_cols = [c for c in adjustment_set if c in data.columns and c != feature and c != target]
+        if adj_cols:
+            Z = np.column_stack([self._to_numeric_array(data[c]) for c in adj_cols])
+            X_design = np.column_stack([x, Z])
+        else:
+            X_design = x.reshape(-1, 1)
+
+        reg = LinearRegression()
+        reg.fit(X_design, y)
+        return float(reg.coef_[0])
 
     def _backdoor_adjustment(self, data: pd.DataFrame, feature: str,
                              target: str, adjustment_set: set) -> float:
@@ -107,8 +181,8 @@ class DoCalculusEngine:
         ATE = E_Z[ E[Y|X=1,Z] - E[Y|X=0,Z] ]
         """
         df = data.copy()
-        treatment = binarize_treatment(df[feature])
-        y = df[target].values.astype(float)
+        treatment = binarize_treatment(pd.Series(self._to_numeric_array(df[feature]), index=df.index))
+        y = self._to_numeric_array(df[target])
 
         if not adjustment_set:
             # No confounders — simple difference in means
@@ -152,8 +226,8 @@ class DoCalculusEngine:
         P(Y|do(X)) = sum_M P(M|X) * sum_X' P(Y|M,X') * P(X')
         """
         df = data.copy()
-        treatment = binarize_treatment(df[feature])
-        y = df[target].values.astype(float)
+        treatment = binarize_treatment(pd.Series(self._to_numeric_array(df[feature]), index=df.index))
+        y = self._to_numeric_array(df[target])
 
         med_cols = [m for m in mediators if m in df.columns]
         if not med_cols:
@@ -163,7 +237,7 @@ class DoCalculusEngine:
 
         # Stage 1: Effect of X on M (using first mediator)
         mediator = med_cols[0]
-        m = df[mediator].values.astype(float)
+        m = self._to_numeric_array(df[mediator])
 
         # E[M | X=1] - E[M | X=0]
         m_treated = m[treatment == 1]
@@ -190,8 +264,8 @@ class DoCalculusEngine:
         where e(X) = P(T=1|X) is the propensity score.
         """
         df = data.copy()
-        treatment = binarize_treatment(df[feature]).values
-        y = df[target].values.astype(float)
+        treatment = binarize_treatment(pd.Series(self._to_numeric_array(df[feature]), index=df.index)).values
+        y = self._to_numeric_array(df[target])
 
         cov_cols = [c for c in covariates if c in df.columns]
         if not cov_cols:
@@ -201,7 +275,7 @@ class DoCalculusEngine:
 
         # Estimate propensity scores using logistic regression
         from sklearn.linear_model import LogisticRegression
-        X_prop = df[cov_cols].values.astype(float)
+        X_prop = np.column_stack([self._to_numeric_array(df[c]) for c in cov_cols])
 
         # Handle NaN
         valid = ~(np.isnan(X_prop).any(axis=1) | np.isnan(y))
@@ -229,10 +303,15 @@ class DoCalculusEngine:
         strata_parts = []
         for col in adj_cols:
             series = df[col]
-            if detect_variable_type(series) == "continuous":
-                binned = pd.qcut(series, q=min(5, series.nunique()),
-                                 labels=False, duplicates="drop")
-                strata_parts.append(binned.astype(str))
+            if series.nunique(dropna=True) <= 1:
+                strata_parts.append(pd.Series("0", index=df.index))
+            elif detect_variable_type(series) == "continuous":
+                try:
+                    binned = pd.qcut(series, q=min(5, series.nunique()),
+                                     labels=False, duplicates="drop")
+                    strata_parts.append(binned.fillna(0).astype(int).astype(str))
+                except Exception:
+                    strata_parts.append(pd.Series("0", index=df.index))
             else:
                 strata_parts.append(series.astype(str))
         return strata_parts[0] if len(strata_parts) == 1 else \
@@ -241,7 +320,8 @@ class DoCalculusEngine:
     def _bootstrap_ci(self, data: pd.DataFrame,
                       estimator_fn: Callable) -> tuple:
         """Compute bootstrap confidence intervals and p-value."""
-        rng = np.random.RandomState(self.random_state)
+        from sklearn.utils import check_random_state
+        rng = check_random_state(self.random_state)
         n = len(data)
         boot_estimates = []
 

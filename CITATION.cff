@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "DAG-X (cfss): Causal Feature Selection System Using Do-Calculus Approximation"
+type: software
+authors:
+  - family-names: "Anonymous"
+    given-names: "Author"
+version: "1.0.0"
+date-released: "2026-12-14"
+license: MIT
+keywords:
+  - causal feature selection
+  - do-calculus
+  - causal discovery
+  - scikit-learn
+  - machine learning

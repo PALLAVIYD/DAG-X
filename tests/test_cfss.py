@@ -253,10 +253,19 @@ class TestSelector:
 
     def test_report_generation(self):
         X, y = make_simple_data(n=300)
-        selector = CausalFeatureSelector(n_bootstrap=50, cache_graph=False)
+        selector = CausalFeatureSelector(n_bootstrap=50, cache_graph=False, random_state=42)
         selector.fit(X, y)
         report = selector.get_report()
-        assert "CAUSAL FEATURE SELECTION REPORT" in report
+        assert isinstance(report, pd.DataFrame)
+        expected_cols = {
+            "feature", "estimated_effect", "ci_low", "ci_high",
+            "p_value", "identifiable", "strategy", "significant",
+            "selected", "explanation",
+        }
+        assert expected_cols.issubset(set(report.columns))
+        assert set(report["feature"]) == {"X1", "X2"}
+        text = selector.get_report_text()
+        assert "CAUSAL FEATURE SELECTION REPORT" in text
 
     def test_numpy_input(self):
         rng = np.random.RandomState(42)
@@ -440,6 +449,205 @@ class TestAuditAndLeakage:
         assert out_csv.exists()
         out_df = pd.read_csv(out_csv)
         assert len(out_df) == len(df)
+
+
+# ===========================================================================
+# Phase 1 Library Hardening & Ground-Truth Tests
+# ===========================================================================
+
+class TestPhase1Hardening:
+    def test_confounded_spurious_vs_true_cause(self):
+        """
+        Spurious feature correlates strongly with Y via confounder Z,
+        even stronger than true cause X_true, yet DAG-X rejects or ranks
+        X_true above X_spurious when adjusting for Z.
+        """
+        rng = np.random.RandomState(42)
+        n = 1500
+        Z = rng.normal(0, 1, n)
+        # Strong confounder -> spurious feature and Y
+        X_spurious = 1.5 * Z + rng.normal(0, 0.2, n)
+        # Independent true cause -> Y (plus collider/aux to orient PC)
+        X_true = rng.normal(0, 1, n)
+        Aux = 0.8 * X_true + rng.normal(0, 0.2, n)
+        Y = 0.6 * X_true + 1.2 * Z + rng.normal(0, 0.3, n)
+
+        X = pd.DataFrame({
+            "X_true": X_true,
+            "X_spurious": X_spurious,
+            "Z": Z,
+            "Aux": Aux,
+        })
+        y = pd.Series(Y, name="Y")
+
+        # Correlation ranks X_spurious higher than X_true
+        corrs = X.corrwith(y).abs()
+        assert corrs["X_spurious"] > corrs["X_true"]
+
+        sel = CausalFeatureSelector(
+            method="pc",
+            alpha=0.05,
+            n_bootstrap=100,
+            effect_estimator="regression",
+            random_state=42,
+        )
+        sel.fit(X, y)
+        report = sel.get_report().set_index("feature")
+        # X_spurious either non-identifiable or near-zero causal effect after adjusting for Z
+        if report.loc["X_spurious", "identifiable"]:
+            assert abs(report.loc["X_spurious", "estimated_effect"]) < 0.15
+            assert not report.loc["X_spurious", "selected"]
+        assert "X_true" in sel.selected_features_
+
+    def test_linear_gaussian_scm_true_effect_recovery(self):
+        """
+        Known linear-Gaussian SCM where true direct causal effect of X1 on Y is 1.5.
+        With regression estimator and sufficient samples, |hat_beta - 1.5| < 0.25.
+        """
+        rng = np.random.RandomState(123)
+        n = 2000
+        Z = rng.normal(0, 1, n)
+        W = rng.normal(0, 1, n)
+        X1 = 0.8 * Z + 0.7 * W + rng.normal(0, 0.4, n)
+        X_noise = rng.normal(0, 1, n)
+        Y = 1.5 * X1 + 0.9 * Z + rng.normal(0, 0.4, n)
+
+        X = pd.DataFrame({"X1": X1, "Z": Z, "W": W, "X_noise": X_noise})
+        y = pd.Series(Y, name="Y")
+
+        sel = CausalFeatureSelector(
+            method="pc",
+            alpha=0.05,
+            n_bootstrap=100,
+            effect_estimator="regression",
+            random_state=123,
+        )
+        sel.fit(X, y)
+        report = sel.get_report().set_index("feature")
+        assert report.loc["X1", "identifiable"]
+        assert abs(report.loc["X1", "estimated_effect"] - 1.5) < 0.25
+        assert "X_noise" not in sel.selected_features_
+
+    def test_non_identifiable_reverse_and_isolated_report(self):
+        """Non-identifiable features (reverse causal / isolated) are flagged with explanations."""
+        rng = np.random.RandomState(42)
+        n = 1500
+        X1 = rng.normal(0, 1, n)
+        X2 = rng.normal(0, 1, n)
+        Y = 1.2 * X1 + 0.9 * X2 + rng.normal(0, 0.3, n)
+        X_rev = 1.0 * Y + rng.normal(0, 0.3, n)
+        X_iso = rng.normal(0, 1, n)
+
+        X = pd.DataFrame({"X1": X1, "X2": X2, "X_rev": X_rev, "X_iso": X_iso})
+        y = pd.Series(Y, name="Y")
+
+        sel = CausalFeatureSelector(
+            method="pc", alpha=0.05, n_bootstrap=50, random_state=42
+        )
+        sel.fit(X, y)
+        report = sel.get_report().set_index("feature")
+        assert not report.loc["X_iso", "identifiable"]
+        assert len(report.loc["X_iso", "explanation"]) > 0
+        # Y -> X_rev is a v-structure X1 -> Y <- X2 -> ... wait: X1->Y->X_rev,
+        # so Y -> X_rev is oriented away from Y and marked non-identifiable
+        assert not report.loc["X_rev", "identifiable"]
+        assert "reverse causation" in report.loc["X_rev", "explanation"].lower() or \
+               "no causal path" in report.loc["X_rev", "explanation"].lower()
+
+    def test_constant_columns_and_constant_target(self):
+        """Constant features and constant targets must not crash."""
+        rng = np.random.RandomState(42)
+        n = 200
+        X = pd.DataFrame({
+            "const1": np.ones(n),
+            "X1": rng.normal(0, 1, n),
+            "X2": rng.normal(0, 1, n),
+        })
+        y = pd.Series(1.2 * X["X1"] + rng.normal(0, 0.3, n), name="Y")
+
+        sel = CausalFeatureSelector(n_bootstrap=30, random_state=42)
+        X_out = sel.fit_transform(X, y)
+        report = sel.get_report().set_index("feature")
+        assert not report.loc["const1", "identifiable"]
+        assert "constant" in report.loc["const1", "explanation"].lower()
+        assert "const1" not in sel.selected_features_
+        assert len(X_out) == n
+
+        # Constant target
+        y_const = pd.Series(np.zeros(n), name="Y")
+        sel2 = CausalFeatureSelector(n_bootstrap=20, random_state=42)
+        X_out2 = sel2.fit_transform(X, y_const)
+        assert sel2.selected_features_ == []
+        assert X_out2.shape == (n, 0)
+
+    def test_categorical_columns_and_string_target(self):
+        """Discrete/categorical string features and string targets work without errors."""
+        rng = np.random.RandomState(42)
+        n = 300
+        cat = rng.choice(["low", "med", "high"], size=n)
+        num = rng.normal(0, 1, n)
+        signal = np.where(cat == "high", 2.0, np.where(cat == "med", 0.5, -1.0)) + 0.8 * num
+        y = pd.Series(np.where(signal + rng.normal(0, 0.3, n) > 0.5, "yes", "no"), name="target")
+        X = pd.DataFrame({"cat": cat, "num": num, "noise": rng.normal(0, 1, n)})
+
+        sel = CausalFeatureSelector(n_bootstrap=30, random_state=42)
+        X_out = sel.fit_transform(X, y)
+        assert isinstance(X_out, pd.DataFrame)
+        assert len(X_out) == n
+        report = sel.get_report()
+        assert len(report) == 3
+
+    def test_prefilter_wide_data_and_estimators(self):
+        """max_features_prefilter caps PC dimension and works with all effect_estimator modes."""
+        rng = np.random.RandomState(42)
+        n, p = 250, 25
+        X_np = rng.normal(0, 1, size=(n, p))
+        y_np = 1.5 * X_np[:, 0] - 1.0 * X_np[:, 1] + rng.normal(0, 0.3, n)
+        X = pd.DataFrame(X_np, columns=[f"F{i}" for i in range(p)])
+        y = pd.Series(y_np, name="Y")
+
+        for est in ("auto", "stratified", "regression", "ipw"):
+            sel = CausalFeatureSelector(
+                n_bootstrap=20,
+                effect_estimator=est,
+                max_features_prefilter=5,
+                random_state=42,
+            )
+            sel.fit(X, y)
+            report = sel.get_report()
+            assert len(report) == p
+            prefiltered_rows = report[report["explanation"].str.contains("prefilter", case=False)]
+            assert len(prefiltered_rows) == p - 5
+
+    def test_random_state_reproducibility_and_bootstrap_toggle(self):
+        """Fixed random_state yields bit-exact reproducible estimates and CIs."""
+        X, y = make_confounded_data(n=400, seed=7)
+        s1 = CausalFeatureSelector(n_bootstrap=50, random_state=99).fit(X, y)
+        s2 = CausalFeatureSelector(n_bootstrap=50, random_state=99).fit(X, y)
+        pd.testing.assert_frame_equal(s1.get_report(), s2.get_report())
+
+        s_noci = CausalFeatureSelector(
+            n_bootstrap=50, use_bootstrap_ci=False, random_state=99
+        ).fit(X, y)
+        assert len(s_noci.get_report()) == 2
+        assert len(s_noci.get_support()) == 2
+        assert len(s_noci.get_feature_names_out()) == len(s_noci.selected_features_)
+
+    def test_sklearn_check_estimator(self):
+        """Verify CausalFeatureSelector passes scikit-learn's check_estimator."""
+        from sklearn.utils.estimator_checks import check_estimator
+        import logging
+
+        prev_level = logging.getLogger("cfss").level
+        logging.getLogger("cfss").setLevel(logging.WARNING)
+        try:
+            check_estimator(
+                CausalFeatureSelector(n_bootstrap=10, random_state=42),
+                legacy=True,
+                on_fail="raise",
+            )
+        finally:
+            logging.getLogger("cfss").setLevel(prev_level)
 
 
 if __name__ == "__main__":

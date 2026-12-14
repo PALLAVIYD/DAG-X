@@ -81,7 +81,7 @@ def run_cfss_pipeline(X, y):
         "graph": dag_to_json(selector.causal_graph_, selector.selected_features_, target_name),
         "ranking": ranking_to_json(selector.ranking_),
         "selected_features": selector.selected_features_,
-        "report": selector.get_report(),
+        "report": selector.get_report_text(),
         "stats": {
             "total_features": X.shape[1],
             "identifiable": sum(1 for r in selector.identifiability_.values() if r.identifiable),
