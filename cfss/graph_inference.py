@@ -47,12 +47,20 @@ class CausalGraphInference:
         The CI test that was auto-selected.
     """
 
+    VALID_CI_TESTS = ("auto", "chi_square", "pearsonr", "fisher_z", "pillai")
+
     def __init__(self, method: str = "pc", alpha: float = 0.05,
-                 max_cond_vars: int = 4, n_jobs: int = 1):
+                 max_cond_vars: int = 4, n_jobs: int = 1,
+                 ci_test: str = "auto"):
+        if ci_test not in self.VALID_CI_TESTS:
+            raise ValueError(
+                f"Unknown ci_test '{ci_test}'. Choose from {self.VALID_CI_TESTS}."
+            )
         self.method = method
         self.alpha = alpha
         self.max_cond_vars = max_cond_vars
         self.n_jobs = n_jobs
+        self.ci_test = ci_test
         self.dag_: Optional[nx.DiGraph] = None
         self.ci_test_used_: Optional[str] = None
         self.algorithm_used_: Optional[str] = None
@@ -101,19 +109,27 @@ class CausalGraphInference:
         """
         Auto-select the conditional independence test based on column data types.
 
-        Returns
-        -------
-        str
-            CI test name for pgmpy: 'chi_square', 'pearsonr', or 'pillai'.
+        Uses 'chi_square' for purely discrete data, 'pearsonr' for continuous or
+        numeric-mixed data (and wide mixed data to avoid Pillai trace O(p^k) blowup),
+        and 'pillai' for small mixed datasets with categorical/object columns.
         """
+        if self.ci_test != "auto":
+            self.ci_test_used_ = self.ci_test
+            return self.ci_test
+
         dtype_class = detect_data_types(data)
 
-        ci_test_map = {
-            "discrete": "chi_square",
-            "continuous": "pearsonr",
-            "mixed": "pillai",
-        }
-        ci_test = ci_test_map[dtype_class]
+        if dtype_class == "discrete":
+            ci_test = "chi_square"
+        elif dtype_class == "continuous":
+            ci_test = "pearsonr"
+        else:
+            has_non_numeric = any(
+                data[c].dtype.name in ("category", "object", "string", "bool")
+                for c in data.columns
+            )
+            ci_test = "pillai" if (has_non_numeric and data.shape[1] <= 8) else "pearsonr"
+
         self.ci_test_used_ = ci_test
         logger.info(
             f"  Auto-detected data type: {dtype_class} → CI test: {ci_test}"
@@ -253,10 +269,12 @@ class CausalGraphInference:
                     proc[col] = self._safe_qcut(proc[col], q=5)
                 elif proc[col].dtype.name in ("category", "object", "bool"):
                     proc[col] = proc[col].astype("category").cat.codes
-        elif ci_test in ("pearsonr", "pillai"):
+        elif ci_test in ("pearsonr", "fisher_z", "pillai"):
             for col in proc.columns:
-                if proc[col].dtype.name in ("category", "object", "bool"):
+                if proc[col].dtype.name in ("category", "object", "bool", "string"):
                     proc[col] = proc[col].astype("category").cat.codes
+                elif ci_test in ("pearsonr", "fisher_z"):
+                    proc[col] = proc[col].astype(float)
 
         return proc
 

@@ -109,6 +109,7 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         max_cond_vars: int = 4,
         confidence_level: float = 0.95,
         use_bootstrap_ci: bool = True,
+        ci_test: str = "auto",
     ):
         self.method = method
         self.alpha = alpha
@@ -124,6 +125,7 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         self.max_cond_vars = max_cond_vars
         self.confidence_level = confidence_level
         self.use_bootstrap_ci = use_bootstrap_ci
+        self.ci_test = ci_test
 
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
@@ -152,6 +154,10 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
             raise ValueError("max_cond_vars must be >= 0.")
         if not (0.0 < float(self.confidence_level) < 1.0):
             raise ValueError("confidence_level must be in (0, 1).")
+        if self.ci_test not in CausalGraphInference.VALID_CI_TESTS:
+            raise ValueError(
+                f"Unknown ci_test '{self.ci_test}'. Choose from {CausalGraphInference.VALID_CI_TESTS}."
+            )
 
     def fit(self, X, y):
         """
@@ -614,6 +620,7 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
                 "method": self.method,
                 "alpha": self.alpha,
                 "max_cond_vars": self.max_cond_vars,
+                "ci_test": self.ci_test,
                 "target": y_series.name,
             },
         ) if cache else None
@@ -628,6 +635,7 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
             alpha=self.alpha,
             max_cond_vars=self.max_cond_vars,
             n_jobs=self.n_jobs,
+            ci_test=self.ci_test,
         )
         dag = inferrer.fit(X_df, y_series)
 
