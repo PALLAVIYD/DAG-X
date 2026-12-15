@@ -100,9 +100,4 @@ python dashboard/app.py
 ```
 Then open `http://localhost:5000` in your browser.
 
-## Patent Claims Implemented
-- **Claim 1 (Method):** Full 5-step pipeline including DAG inference, identifiability, and do-calculus estimation.
-- **Claim 2 (System):** Modular architecture and `sklearn` transformer interface.
-- **Claim 3 (Graph Caching):** Schema fingerprinting and cache invalidation implemented in `cfss/cache.py`.
-- **Claim 4 (Identifiability Flagging):** Human-readable explanations for non-identifiable features.
-- **Claim 5 (Confidence Filtration):** Bootstrap CIs used to filter out noise features.
+
