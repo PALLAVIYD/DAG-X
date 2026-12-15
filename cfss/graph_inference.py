@@ -51,7 +51,9 @@ class CausalGraphInference:
 
     def __init__(self, method: str = "pc", alpha: float = 0.05,
                  max_cond_vars: int = 4, n_jobs: int = 1,
-                 ci_test: str = "auto"):
+                 ci_test: str = "auto", target_is_sink: bool = True,
+                 n_graph_bootstrap: int = 1, graph_edge_threshold: float = 0.5,
+                 random_state: Optional[int] = None):
         if ci_test not in self.VALID_CI_TESTS:
             raise ValueError(
                 f"Unknown ci_test '{ci_test}'. Choose from {self.VALID_CI_TESTS}."
@@ -61,27 +63,22 @@ class CausalGraphInference:
         self.max_cond_vars = max_cond_vars
         self.n_jobs = n_jobs
         self.ci_test = ci_test
+        self.target_is_sink = target_is_sink
+        self.n_graph_bootstrap = n_graph_bootstrap
+        self.graph_edge_threshold = graph_edge_threshold
+        self.random_state = random_state
         self.dag_: Optional[nx.DiGraph] = None
         self.ci_test_used_: Optional[str] = None
         self.algorithm_used_: Optional[str] = None
+        self.edge_frequencies_: dict = {}
 
     def fit(self, X: pd.DataFrame, y: pd.Series) -> nx.DiGraph:
         """
         Infer a causal DAG from the combined (X, y) dataset.
 
-        Parameters
-        ----------
-        X : pd.DataFrame
-            Feature matrix (n_samples, n_features).
-        y : pd.Series
-            Target variable.
-
-        Returns
-        -------
-        nx.DiGraph
-            The inferred causal DAG with features + target as nodes.
+        When n_graph_bootstrap > 1, runs bootstrap-aggregated graph inference
+        and retains directed edges whose frequency exceeds graph_edge_threshold.
         """
-        # Combine features and target into a single DataFrame
         target_name = y.name if y.name else "target"
         data = X.copy()
         data[target_name] = y.values
@@ -91,18 +88,83 @@ class CausalGraphInference:
             f"{data.shape[1]} variables using '{self.method}' algorithm..."
         )
 
-        if self.method == "pc":
-            dag = self._run_pc(data)
-        elif self.method == "hillclimb":
-            dag = self._run_hillclimb(data)
+        if self.n_graph_bootstrap > 1:
+            dag = self._run_bootstrap_aggregated(data, target_name)
         else:
-            raise ValueError(f"Unknown method: {self.method}. Use 'pc' or 'hillclimb'.")
+            dag = self._fit_single(data, target_name)
+            self.edge_frequencies_ = {e: 1.0 for e in dag.edges()}
 
         self.dag_ = dag
         logger.info(
             f"Step 1 complete: DAG has {dag.number_of_nodes()} nodes, "
             f"{dag.number_of_edges()} edges."
         )
+        return dag
+
+    def _fit_single(self, data: pd.DataFrame, target_name: str) -> nx.DiGraph:
+        if self.method == "pc":
+            return self._run_pc(data, target_name)
+        elif self.method == "hillclimb":
+            return self._run_hillclimb(data, target_name)
+        else:
+            raise ValueError(f"Unknown method: {self.method}. Use 'pc' or 'hillclimb'.")
+
+    def _run_bootstrap_aggregated(
+        self, data: pd.DataFrame, target_name: str
+    ) -> nx.DiGraph:
+        """Bootstrap-aggregated DAG inference keeping edges above frequency threshold."""
+        from collections import Counter
+        from sklearn.utils import check_random_state
+
+        rng = check_random_state(self.random_state)
+        n = len(data)
+        edge_counts: Counter = Counter()
+
+        for _ in range(self.n_graph_bootstrap):
+            idx = rng.choice(n, size=n, replace=True)
+            boot_df = data.iloc[idx].reset_index(drop=True)
+            dag_b = self._fit_single(boot_df, target_name)
+            for edge in dag_b.edges():
+                edge_counts[edge] += 1
+
+        edge_freqs = {
+            edge: count / float(self.n_graph_bootstrap)
+            for edge, count in edge_counts.items()
+        }
+        self.edge_frequencies_ = edge_freqs
+
+        dag = nx.DiGraph()
+        dag.add_nodes_from(data.columns.tolist())
+        kept_edges = [
+            (edge, freq)
+            for edge, freq in edge_freqs.items()
+            if freq > self.graph_edge_threshold
+        ]
+        for edge, freq in kept_edges:
+            if self.target_is_sink and edge[0] == target_name:
+                continue
+            dag.add_edge(edge[0], edge[1], weight=freq)
+
+        if not nx.is_directed_acyclic_graph(dag):
+            dag = self._break_cycles_by_weight(dag)
+
+        self.algorithm_used_ = f"{self.method}_bootstrap"
+        return dag
+
+    @staticmethod
+    def _break_cycles_by_weight(dag: nx.DiGraph) -> nx.DiGraph:
+        """Break cycles by removing the lowest-frequency edge in each cycle."""
+        while not nx.is_directed_acyclic_graph(dag):
+            try:
+                cycle = nx.find_cycle(dag, orientation="original")
+                edges_in_cycle = [c[:2] for c in cycle]
+                weakest = min(
+                    edges_in_cycle,
+                    key=lambda e: dag.edges[e].get("weight", 0.0),
+                )
+                dag.remove_edge(*weakest)
+            except nx.NetworkXNoCycle:
+                break
         return dag
 
     def _detect_ci_test(self, data: pd.DataFrame) -> str:
@@ -136,16 +198,29 @@ class CausalGraphInference:
         )
         return ci_test
 
-    def _run_pc(self, data: pd.DataFrame) -> nx.DiGraph:
+    def _build_expert_knowledge(self, columns: list, target_name: str):
+        if not self.target_is_sink:
+            return None
+        try:
+            from pgmpy.causal_discovery import ExpertKnowledge
+            forbidden = [(target_name, c) for c in columns if c != target_name]
+            return ExpertKnowledge(forbidden_edges=forbidden)
+        except Exception:
+            return None
+
+    def _run_pc(self, data: pd.DataFrame, target_name: Optional[str] = None) -> nx.DiGraph:
         """
         Run the PC algorithm for causal discovery.
 
         Uses pgmpy's PC implementation with auto-selected CI test.
         Falls back to hill-climb if PC fails.
         """
+        if target_name is None:
+            target_name = data.columns[-1]
         try:
             ci_test = self._detect_ci_test(data)
             proc_data = self._preprocess_for_ci(data, ci_test)
+            expert_knowledge = self._build_expert_knowledge(data.columns.tolist(), target_name)
 
             # Prefer modern pgmpy>=1.0 API, fall back to legacy pgmpy.estimators.PC
             try:
@@ -156,6 +231,7 @@ class CausalGraphInference:
                     return_type="dag",
                     significance_level=self.alpha,
                     max_cond_vars=self.max_cond_vars,
+                    expert_knowledge=expert_knowledge,
                     n_jobs=self.n_jobs,
                     show_progress=False,
                 )
@@ -177,7 +253,10 @@ class CausalGraphInference:
             # Convert pgmpy model to networkx DiGraph
             dag = nx.DiGraph()
             dag.add_nodes_from(data.columns.tolist())
-            dag.add_edges_from(model.edges())
+            for u, v in model.edges():
+                if self.target_is_sink and u == target_name:
+                    continue
+                dag.add_edge(u, v)
 
             # Ensure it's a DAG (remove cycles if any)
             if not nx.is_directed_acyclic_graph(dag):
@@ -189,14 +268,17 @@ class CausalGraphInference:
 
         except Exception as e:
             logger.warning(f"  PC algorithm failed ({e}). Falling back to HillClimb.")
-            return self._run_hillclimb(data)
+            return self._run_hillclimb(data, target_name)
 
-    def _run_hillclimb(self, data: pd.DataFrame) -> nx.DiGraph:
+    def _run_hillclimb(self, data: pd.DataFrame, target_name: Optional[str] = None) -> nx.DiGraph:
         """
         Run Hill-Climb score-based structure learning as a fallback.
         """
+        if target_name is None:
+            target_name = data.columns[-1]
         try:
             proc_data = self._discretize_for_scoring(data)
+            expert_knowledge = self._build_expert_knowledge(data.columns.tolist(), target_name)
 
             try:
                 from pgmpy.causal_discovery import HillClimbSearch
@@ -205,6 +287,7 @@ class CausalGraphInference:
                 hc = HillClimbSearch(
                     scoring_method=K2(proc_data),
                     max_indegree=self.max_cond_vars,
+                    expert_knowledge=expert_knowledge,
                     return_type="dag",
                     show_progress=False,
                 )
@@ -226,7 +309,10 @@ class CausalGraphInference:
 
             dag = nx.DiGraph()
             dag.add_nodes_from(data.columns.tolist())
-            dag.add_edges_from(model.edges())
+            for u, v in model.edges():
+                if self.target_is_sink and u == target_name:
+                    continue
+                dag.add_edge(u, v)
 
             if not nx.is_directed_acyclic_graph(dag):
                 logger.warning("  HillClimb produced a cyclic graph. Removing back-edges...")

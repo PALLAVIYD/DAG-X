@@ -30,7 +30,10 @@ plt.rcParams.update({
 
 KEY_METHODS = ["dag_x", "iamb", "mrmr", "lasso", "shap_tree", "rf_importance", "mutual_info", "correlation"]
 LABELS = {
-    "dag_x": "DAG-X (Ours)",
+    "dag_x": "DAG-X (Sink, CV-$\\alpha$)",
+    "dag_x_nosink": "DAG-X (No-Sink)",
+    "dag_x_mb": "DAG-X (Ancestors+MB)",
+    "dag_x_bootgraph": "DAG-X (BootGraph)",
     "iamb": "IAMB",
     "mrmr": "mRMR",
     "lasso": "LASSO",
@@ -100,13 +103,15 @@ def plot_confounding_robustness():
 
 def plot_shift_performance():
     df = pd.read_csv(RESULTS_DIR / "distribution_shift.csv")
-    sub = df[(df["model"] == "rf") & (df["method"].isin(["dag_x", "iamb", "mrmr", "lasso", "shap_tree", "correlation", "all_features"]))]
+    if "k_protocol" in df.columns:
+        df = df[df["k_protocol"] == "matched_k"]
+    sub = df[(df["model"] == "rf") & (df["method"].isin(["dag_x", "dag_x_mb", "iamb", "mrmr", "lasso", "shap_tree", "correlation", "all_features"]))]
     clf_sub = sub[sub["task_type"] == "classification"]
     agg = clf_sub.groupby(["shift_type", "method"])["auc"].agg(["mean", "std"]).reset_index()
 
     fig, ax = plt.subplots(figsize=(7.6, 4.2))
     shift_types = sorted(agg["shift_type"].unique())
-    methods = [m for m in ["dag_x", "iamb", "mrmr", "lasso", "shap_tree", "correlation", "all_features"] if m in agg["method"].unique()]
+    methods = [m for m in ["dag_x", "dag_x_mb", "iamb", "mrmr", "lasso", "shap_tree", "correlation", "all_features"] if m in agg["method"].unique()]
     x = np.arange(len(shift_types))
     w = 0.8 / max(1, len(methods))
     for i, m in enumerate(methods):

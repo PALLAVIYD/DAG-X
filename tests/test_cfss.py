@@ -542,7 +542,7 @@ class TestPhase1Hardening:
         y = pd.Series(Y, name="Y")
 
         sel = CausalFeatureSelector(
-            method="pc", alpha=0.05, n_bootstrap=50, random_state=42
+            method="pc", alpha=0.05, n_bootstrap=50, target_is_sink=False, random_state=42
         )
         sel.fit(X, y)
         report = sel.get_report().set_index("feature")
@@ -648,6 +648,33 @@ class TestPhase1Hardening:
             )
         finally:
             logging.getLogger("cfss").setLevel(prev_level)
+
+    def test_target_is_sink_and_bootstrap_graph_and_modes(self):
+        """Verify target_is_sink forbids outgoing target edges, bootstrap graph aggregates, and modes work."""
+        rng = np.random.RandomState(42)
+        n = 400
+        X1 = rng.normal(0, 1, n)
+        X2 = rng.normal(0, 1, n)
+        Y = 1.1 * X1 + 0.8 * X2 + rng.normal(0, 0.3, n)
+        X_child = 0.9 * Y + rng.normal(0, 0.4, n)
+        X = pd.DataFrame({"X1": X1, "X2": X2, "X_child": X_child})
+        y = pd.Series(Y, name="Y")
+
+        sel_sink = CausalFeatureSelector(
+            n_bootstrap=30, target_is_sink=True, n_graph_bootstrap=5,
+            graph_edge_threshold=0.4, random_state=42,
+        ).fit(X, y)
+        assert list(sel_sink.causal_graph_.out_edges("Y")) == []
+
+        sel_mb = CausalFeatureSelector(
+            n_bootstrap=30, target_is_sink=False, mode="ancestors+mb", random_state=42,
+        ).fit(X, y)
+        assert len(sel_mb.selected_features_) >= 1
+
+        sel_cv = CausalFeatureSelector(
+            alpha="cv", n_bootstrap=20, random_state=42
+        ).fit(X, y)
+        assert sel_cv.selected_alpha_ in (0.01, 0.05, 0.1, 0.2)
 
 
 if __name__ == "__main__":

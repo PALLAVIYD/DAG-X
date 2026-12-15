@@ -66,3 +66,15 @@ This document summarizes the Phase 0 codebase audit of `cfss/`, `demo/`, `dashbo
 - **Binary treatment projection**: `binarize_treatment` reduces continuous/multi-level treatments to above/below median, so estimated ATE does not directly equal a linear slope $\beta$ (regression estimator to be added in Phase 1).
 - **Scalability of PC**: $O(p^k)$ CI tests for $p$ features and conditioning size $k$ (prefilter `max_features_prefilter` to be added in Phase 1).
 - **Empty selection in sklearn `Pipeline`**: If 0 features pass filtering, `transform()` returns 0 columns, which causes downstream `sklearn` estimators to raise `ValueError` unless handled or prevented by fallback/API documentation.
+
+---
+
+## 5. Phase 2b Root-Cause Analysis: Synthetic Interventional Shift ($R^2 = -0.433$)
+
+During Phase 2, `DAG-X` obtained $R^2 = -0.433$ (worse than `all_features` at $-0.117$) on `synthetic_interventional`. Direct inspection of Seeds 0, 1, and 2 revealed the exact root cause in `experiments/run_all.py` and `experiments/datasets.py:generate_synthetic_scm`:
+
+1. **Bug in the shift generator (`seed` vs `seed + 1000`)**: `run_all.py` generated the training set with `generate_synthetic_scm(..., seed=seed, intervene_spurious_test=False)` and the intervened test set with `generate_synthetic_scm(..., seed=seed + 1000, intervene_spurious_test=True)`. Inside `generate_synthetic_scm`, the structural coefficients `true_coefs[X_true_i] = rng.choice([-1.0, 1.0]) * rng.uniform(0.7, 1.3)` were drawn from `rng` (seeded by `seed`). Consequently, `seed` and `seed + 1000` drew **different random signs and magnitudes for the ground-truth causal mechanism** between train and test!
+2. **Consequence for causal vs. associative selectors**: On Seed 0 and Seed 2, `DAG-X` actually recovered **5/5 true causal parents** (`['X_true2', 'Z0', 'X_true1', 'X_true3', 'X_true0']` and `['X_true3', 'X_true0', 'X_true1', 'Z1', 'X_true2']`), and even an **oracle TrueParents selector** scored $R^2 = -0.974$ (Seed 0, LinReg) and $-0.411$ (Seed 2, LinReg) because the true causal signs had flipped in the test set. Meanwhile, `X_rev` had a fixed positive coefficient (`+0.4 * Y`) that did not flip sign, allowing `all_features` ($R^2 = -0.117$ RF) to partially compensate via reverse-causal proxies.
+3. **Secondary factor (latent confounding)**: On Seed 1, `DAG-X` also included `X_spur2` due to the unobserved confounder $U$ (`confounding_strength = 1.5`), which violates causal sufficiency.
+4. **Fix**: Updated `generate_synthetic_scm` / `generate_interventional_shift_pair` so the train and intervened test sets share the **identical frozen `true_coefs`** and structural equation for $Y$, intervening **only** on `X_spur` (and optionally testing both with/without `X_rev`).
+

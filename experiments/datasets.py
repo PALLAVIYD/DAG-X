@@ -112,6 +112,8 @@ def generate_synthetic_scm(
     confounding_strength: float = 1.0,
     seed: int = 42,
     intervene_spurious_test: bool = False,
+    fixed_true_coefs: Optional[Dict[str, float]] = None,
+    fixed_y_std: Optional[float] = None,
 ) -> Dict:
     """
     Generate a random SCM with:
@@ -146,7 +148,10 @@ def generate_synthetic_scm(
     for i in range(n_true):
         parent_z = 0.6 * Z_dict["Z0"] if (i == 0 and n_obs_conf > 0) else 0.0
         X_true[f"X_true{i}"] = parent_z + rng.normal(0, 0.8, n_samples)
-        true_coefs[f"X_true{i}"] = rng.choice([-1.0, 1.0]) * rng.uniform(0.7, 1.3)
+        if fixed_true_coefs is not None and f"X_true{i}" in fixed_true_coefs:
+            true_coefs[f"X_true{i}"] = fixed_true_coefs[f"X_true{i}"]
+        else:
+            true_coefs[f"X_true{i}"] = float(rng.choice([-1.0, 1.0]) * rng.uniform(0.7, 1.3))
 
     # Target Y
     Y = np.zeros(n_samples)
@@ -159,20 +164,25 @@ def generate_synthetic_scm(
 
     # Spurious features caused solely by latent U (not causing Y)
     X_spur = {}
+    spur_sd = np.sqrt((confounding_strength * 1.2) ** 2 + 0.3 ** 2)
     for i in range(n_spur):
         if intervene_spurious_test:
-            # Break confounding link in intervened test set
-            X_spur[f"X_spur{i}"] = rng.normal(0, 1.5, n_samples)
+            # Do-intervention on X_spur breaks confounding link U -> X_spur while preserving marginal scale
+            X_spur[f"X_spur{i}"] = rng.normal(0, spur_sd, n_samples)
         else:
             X_spur[f"X_spur{i}"] = (
                 confounding_strength * 1.2 * _f(U) + rng.normal(0, 0.3, n_samples)
             )
 
     # Reverse causal features (caused by Y, with realistic noise scaled to std(Y))
-    y_std = max(float(np.std(_f(Y))), 1.0)
+    y_std = fixed_y_std if fixed_y_std is not None else max(float(np.std(_f(Y))), 1.0)
     X_rev = {}
     for i in range(n_rev):
-        X_rev[f"X_rev{i}"] = 0.4 * _f(Y) + rng.normal(0, y_std, n_samples)
+        if intervene_spurious_test:
+            # Under interventional shift on non-causal proxies, also sever reverse proxies
+            X_rev[f"X_rev{i}"] = rng.normal(0, y_std, n_samples)
+        else:
+            X_rev[f"X_rev{i}"] = 0.4 * _f(Y) + rng.normal(0, y_std, n_samples)
 
     # Noise features
     X_noise = {f"X_noise{i}": rng.normal(0, 1, n_samples) for i in range(n_noise)}
@@ -187,9 +197,7 @@ def generate_synthetic_scm(
     X = pd.DataFrame(data_dict)
     y = pd.Series(Y, name="Y")
 
-    # True causal parents of Y in the observed variable set (direct causes + observed confounders)
     true_parents = set(X_true.keys()) | set(Z_dict.keys())
-    # True Markov blanket also includes children of Y (X_rev)
     true_mb = true_parents | set(X_rev.keys())
 
     return {
@@ -202,8 +210,39 @@ def generate_synthetic_scm(
         "true_direct_causes": set(X_true.keys()),
         "spurious_features": set(X_spur.keys()),
         "reverse_features": set(X_rev.keys()),
+        "true_coefs": true_coefs,
+        "y_std": y_std,
         "source": "synthetic",
     }
+
+
+def generate_interventional_shift_pair(
+    n_nodes: int = 20,
+    n_samples: int = 1000,
+    mechanism: str = "linear_gaussian",
+    confounding_strength: float = 1.5,
+    seed: int = 42,
+) -> Tuple[Dict, Dict]:
+    """Generate (train, intervened_test) pair sharing identical structural parameters."""
+    tr = generate_synthetic_scm(
+        n_nodes=n_nodes,
+        n_samples=n_samples,
+        mechanism=mechanism,
+        confounding_strength=confounding_strength,
+        seed=seed,
+        intervene_spurious_test=False,
+    )
+    te = generate_synthetic_scm(
+        n_nodes=n_nodes,
+        n_samples=n_samples,
+        mechanism=mechanism,
+        confounding_strength=confounding_strength,
+        seed=seed + 1000,
+        intervene_spurious_test=True,
+        fixed_true_coefs=tr["true_coefs"],
+        fixed_y_std=tr["y_std"],
+    )
+    return tr, te
 
 
 def load_heart_disease_sites() -> Dict[str, Tuple[pd.DataFrame, pd.Series]]:

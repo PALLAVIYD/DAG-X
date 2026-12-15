@@ -47,8 +47,10 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
     ----------
     method : {'pc', 'hillclimb'}, default='pc'
         Causal discovery algorithm.
-    alpha : float, default=0.05
-        Significance level for CI tests in graph discovery.
+    alpha : float or 'cv', default=0.05
+        Significance level for CI tests in graph discovery. If 'cv', selects
+        alpha from [0.01, 0.05, 0.1, 0.2] via inner cross-validation strictly on
+        the training fold passed to fit().
     top_k : int or None, default=None
         Select top-k features. If None, select all significant features.
     min_effect : float, default=0.0
@@ -74,6 +76,19 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         Confidence level for bootstrap confidence intervals.
     use_bootstrap_ci : bool, default=True
         Whether to filter features using bootstrap confidence intervals.
+    ci_test : str, default='auto'
+        Conditional independence test ('auto', 'pearsonr', 'fisher_z', 'chi_square', 'pillai').
+    target_is_sink : bool, default=True
+        If True, supplies background knowledge forbidding outgoing edges from target.
+    n_graph_bootstrap : int, default=1
+        Number of bootstrap resamples for graph discovery aggregation.
+        If > 1, retains edges exceeding graph_edge_threshold.
+    graph_edge_threshold : float, default=0.5
+        Minimum edge frequency in (0, 1) when n_graph_bootstrap > 1.
+    mode : {'ancestors', 'ancestors+mb'}, default='ancestors'
+        Selection mode: 'ancestors' selects only identifiable causal ancestors;
+        'ancestors+mb' supplements causal ancestors with Markov-blanket members
+        from the inferred DAG (up to top_k if set).
 
     Attributes (set after fit)
     ----------
@@ -110,6 +125,10 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         confidence_level: float = 0.95,
         use_bootstrap_ci: bool = True,
         ci_test: str = "auto",
+        target_is_sink: bool = True,
+        n_graph_bootstrap: int = 1,
+        graph_edge_threshold: float = 0.5,
+        mode: str = "ancestors",
     ):
         self.method = method
         self.alpha = alpha
@@ -126,6 +145,10 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         self.confidence_level = confidence_level
         self.use_bootstrap_ci = use_bootstrap_ci
         self.ci_test = ci_test
+        self.target_is_sink = target_is_sink
+        self.n_graph_bootstrap = n_graph_bootstrap
+        self.graph_edge_threshold = graph_edge_threshold
+        self.mode = mode
 
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
@@ -135,8 +158,8 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
     def _validate_hyperparameters(self):
         if self.method not in ("pc", "hillclimb"):
             raise ValueError(f"Unknown method '{self.method}'. Use 'pc' or 'hillclimb'.")
-        if not (0.0 < float(self.alpha) < 1.0):
-            raise ValueError(f"alpha must be in (0, 1), got {self.alpha}.")
+        if self.alpha != "cv" and not (0.0 < float(self.alpha) < 1.0):
+            raise ValueError(f"alpha must be in (0, 1) or 'cv', got {self.alpha}.")
         if self.top_k is not None and int(self.top_k) < 1:
             raise ValueError(f"top_k must be >= 1 or None, got {self.top_k}.")
         if float(self.min_effect) < 0.0:
@@ -158,6 +181,12 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
             raise ValueError(
                 f"Unknown ci_test '{self.ci_test}'. Choose from {CausalGraphInference.VALID_CI_TESTS}."
             )
+        if int(self.n_graph_bootstrap) < 1:
+            raise ValueError("n_graph_bootstrap must be >= 1.")
+        if not (0.0 <= float(self.graph_edge_threshold) < 1.0):
+            raise ValueError("graph_edge_threshold must be in [0, 1).")
+        if self.mode not in ("ancestors", "ancestors+mb"):
+            raise ValueError("mode must be 'ancestors' or 'ancestors+mb'.")
 
     def fit(self, X, y):
         """
@@ -242,8 +271,14 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
 
         X_active = X_df[kept_features]
 
+        # Resolve alpha via inner CV on training fold only if alpha == 'cv'
+        if self.alpha == "cv":
+            self.selected_alpha_ = self._select_alpha_inner_cv(X_active, y_enc)
+        else:
+            self.selected_alpha_ = float(self.alpha)
+
         # --- Step 1: Causal Graph Inference ---
-        dag_sub = self._infer_graph(X_active, y_enc)
+        dag_sub = self._infer_graph(X_active, y_enc, self.selected_alpha_)
         dag = nx.DiGraph()
         dag.add_nodes_from(features + [target_name])
         dag.add_edges_from(dag_sub.edges())
@@ -299,7 +334,22 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         self.ranking_ = ranker.rank_and_filter(
             self.causal_effects_, non_identifiable
         )
-        self.selected_features_ = self.ranking_.selected_features
+        self.selected_features_ = list(self.ranking_.selected_features)
+
+        # Hybrid mode: supplement causal ancestors with Markov-blanket predictors
+        self.mb_features_ = self._extract_markov_blanket(dag, target_name, kept_features)
+        if self.mode == "ancestors+mb":
+            remaining_slots = (
+                None if self.top_k is None else max(0, self.top_k - len(self.selected_features_))
+            )
+            if remaining_slots is None or remaining_slots > 0:
+                extra_mb = self._rank_mb_supplements(
+                    X_active, y_enc, self.mb_features_, set(self.selected_features_)
+                )
+                if remaining_slots is not None:
+                    extra_mb = extra_mb[:remaining_slots]
+                self.selected_features_.extend(extra_mb)
+
         selected_set = set(self.selected_features_)
         self.selected_mask_ = np.array(
             [col in selected_set for col in features], dtype=bool
@@ -412,6 +462,7 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
                     "explanation": id_res.explanation,
                 })
             else:
+                is_mb_sel = feat in selected_set
                 rows.append({
                     "feature": feat,
                     "estimated_effect": np.nan,
@@ -419,10 +470,13 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
                     "ci_high": np.nan,
                     "p_value": np.nan,
                     "identifiable": bool(id_res.identifiable),
-                    "strategy": id_res.strategy,
+                    "strategy": "markov_blanket" if is_mb_sel else id_res.strategy,
                     "significant": False,
-                    "selected": False,
-                    "explanation": id_res.explanation,
+                    "selected": is_mb_sel,
+                    "explanation": (
+                        f"{id_res.explanation} Selected via Markov blanket supplement (mode='ancestors+mb')."
+                        if is_mb_sel else id_res.explanation
+                    ),
                 })
 
         return pd.DataFrame(rows)
@@ -608,7 +662,153 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
         )
         return kept, dropped
 
-    def _infer_graph(self, X_df: pd.DataFrame, y_series: pd.Series):
+    @staticmethod
+    def _extract_markov_blanket(
+        dag: nx.DiGraph, target_name: str, allowed_features: List[str]
+    ) -> List[str]:
+        if target_name not in dag:
+            return []
+        parents = set(dag.predecessors(target_name))
+        children = set(dag.successors(target_name))
+        coparents = set()
+        for ch in children:
+            coparents.update(dag.predecessors(ch))
+        mb = (parents | children | coparents) - {target_name}
+        allowed = set(allowed_features)
+        return [c for c in allowed_features if c in mb and c in allowed]
+
+    @staticmethod
+    def _rank_mb_supplements(
+        X_df: pd.DataFrame,
+        y_enc: pd.Series,
+        mb_features: List[str],
+        already_selected: set,
+    ) -> List[str]:
+        """Rank remaining MB features (and fallback direct children/parents) by |corr| with y."""
+        y_vals = y_enc.to_numpy(dtype=float)
+        scored = []
+        for col in mb_features:
+            if col in already_selected:
+                continue
+            s = X_df[col]
+            if pd.api.types.is_numeric_dtype(s) and s.dtype != bool:
+                x_vals = s.to_numpy(dtype=float)
+            elif s.dtype == bool:
+                x_vals = s.astype(int).to_numpy(dtype=float)
+            else:
+                x_vals = pd.Categorical(s).codes.astype(float)
+            if np.std(x_vals) < 1e-12 or np.std(y_vals) < 1e-12:
+                r = 0.0
+            else:
+                r = abs(float(np.corrcoef(x_vals, y_vals)[0, 1]))
+                if not np.isfinite(r):
+                    r = 0.0
+            scored.append((r, col))
+        scored.sort(reverse=True)
+        return [col for _, col in scored]
+
+    def _select_alpha_inner_cv(self, X_df: pd.DataFrame, y_enc: pd.Series) -> float:
+        """
+        Choose PC significance level alpha strictly on the training data passed to fit()
+        via 3-fold inner cross-validation. Never uses external/test data.
+        """
+        from sklearn.linear_model import LogisticRegression, Ridge
+        from sklearn.model_selection import KFold, StratifiedKFold
+        from sklearn.preprocessing import StandardScaler
+
+        candidates = [0.01, 0.05, 0.1, 0.2]
+        n = len(X_df)
+        if n < 30:
+            return 0.05
+
+        y_vals = y_enc.to_numpy()
+        is_clf = (
+            detect_variable_type(y_enc) == "discrete"
+            and len(np.unique(y_vals)) >= 2
+            and np.all(np.equal(np.mod(y_vals, 1), 0))
+        )
+        rs = self.random_state if isinstance(self.random_state, (int, np.integer)) else 42
+        if is_clf:
+            min_cls = int(pd.Series(y_vals).value_counts().min())
+            n_splits = min(3, min_cls)
+            if n_splits < 2:
+                return 0.05
+            splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=rs)
+            splits = list(splitter.split(X_df, y_vals.astype(int)))
+        else:
+            splitter = KFold(n_splits=3, shuffle=True, random_state=rs)
+            splits = list(splitter.split(X_df))
+
+        # Encode categoricals once for inner-CV linear evaluation
+        X_num = pd.DataFrame(
+            {
+                col: (
+                    X_df[col].to_numpy(dtype=float)
+                    if pd.api.types.is_numeric_dtype(X_df[col]) and X_df[col].dtype != bool
+                    else (
+                        X_df[col].astype(int).to_numpy(dtype=float)
+                        if X_df[col].dtype == bool
+                        else pd.Categorical(X_df[col]).codes.astype(float)
+                    )
+                )
+                for col in X_df.columns
+            },
+            index=X_df.index,
+        )
+
+        best_alpha = 0.05
+        best_score = -np.inf
+        for cand_alpha in candidates:
+            fold_scores = []
+            for tr_i, va_i in splits:
+                sub_sel = CausalFeatureSelector(
+                    method=self.method,
+                    alpha=cand_alpha,
+                    top_k=self.top_k,
+                    min_effect=self.min_effect,
+                    n_bootstrap=min(15, self.n_bootstrap),
+                    cache_graph=False,
+                    random_state=rs,
+                    n_jobs=1,
+                    effect_estimator=self.effect_estimator,
+                    max_cond_vars=self.max_cond_vars,
+                    use_bootstrap_ci=self.use_bootstrap_ci,
+                    ci_test=self.ci_test,
+                    target_is_sink=self.target_is_sink,
+                    n_graph_bootstrap=1,
+                    mode=self.mode,
+                )
+                sub_sel.fit(X_df.iloc[tr_i], y_enc.iloc[tr_i])
+                sel_cols = sub_sel.selected_features_
+                if not sel_cols:
+                    fold_scores.append(-1.0 if not is_clf else 0.5)
+                    continue
+                sc = StandardScaler()
+                Xtr_s = sc.fit_transform(X_num.iloc[tr_i][sel_cols].values)
+                Xva_s = sc.transform(X_num.iloc[va_i][sel_cols].values)
+                if is_clf:
+                    from sklearn.metrics import accuracy_score, roc_auc_score
+                    clf = LogisticRegression(max_iter=500, random_state=rs)
+                    clf.fit(Xtr_s, y_vals[tr_i].astype(int))
+                    if len(np.unique(y_vals[va_i])) == 2:
+                        score = float(roc_auc_score(y_vals[va_i].astype(int), clf.predict_proba(Xva_s)[:, 1]))
+                    else:
+                        score = float(accuracy_score(y_vals[va_i].astype(int), clf.predict(Xva_s)))
+                else:
+                    from sklearn.metrics import r2_score
+                    reg = Ridge(alpha=1.0)
+                    reg.fit(Xtr_s, y_vals[tr_i].astype(float))
+                    score = float(r2_score(y_vals[va_i].astype(float), reg.predict(Xva_s)))
+                fold_scores.append(score)
+            mean_sc = float(np.mean(fold_scores))
+            if mean_sc > best_score:
+                best_score = mean_sc
+                best_alpha = cand_alpha
+
+        logger.info(f"  Inner-CV selected alpha={best_alpha} (CV score={best_score:.4f})")
+        return best_alpha
+
+    def _infer_graph(self, X_df: pd.DataFrame, y_series: pd.Series, alpha_val: float):
         """Run Step 1 with optional content- and config-aware caching."""
         cache = GraphCache(self.cache_dir) if self.cache_graph else None
         combined = X_df.copy()
@@ -618,9 +818,12 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
             combined,
             params={
                 "method": self.method,
-                "alpha": self.alpha,
+                "alpha": alpha_val,
                 "max_cond_vars": self.max_cond_vars,
                 "ci_test": self.ci_test,
+                "target_is_sink": self.target_is_sink,
+                "n_graph_bootstrap": self.n_graph_bootstrap,
+                "graph_edge_threshold": self.graph_edge_threshold,
                 "target": y_series.name,
             },
         ) if cache else None
@@ -632,10 +835,14 @@ class CausalFeatureSelector(TransformerMixin, BaseEstimator):
 
         inferrer = CausalGraphInference(
             method=self.method,
-            alpha=self.alpha,
+            alpha=alpha_val,
             max_cond_vars=self.max_cond_vars,
             n_jobs=self.n_jobs,
             ci_test=self.ci_test,
+            target_is_sink=self.target_is_sink,
+            n_graph_bootstrap=self.n_graph_bootstrap,
+            graph_edge_threshold=self.graph_edge_threshold,
+            random_state=self.random_state,
         )
         dag = inferrer.fit(X_df, y_series)
 

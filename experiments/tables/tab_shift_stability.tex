@@ -1,22 +1,25 @@
 \begin{table}[htbp]
 \centering
-\caption{Distribution-shift generalization (RF) and 20-bootstrap selection stability (mean $\pm$ std).}
+\caption{Distribution-shift generalization (matched-$k$ RF) and 20-bootstrap selection stability (mean $\pm$ std).}
 \label{tab:shift_stability}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
 Method & Heart Sites (AUC) & Subgroup Shift (AUC) & Semi-Synth. (AUC) & Synth. Interv. ($R^2$) & Jaccard & Kuncheva \\
 \midrule
-DAG-X (Ours) & 0.658 $\pm$ 0.113 & 0.691 $\pm$ 0.142 & 0.551 $\pm$ 0.130 & -0.433 $\pm$ 0.393 & 0.396 & 0.380 \\
-All Features & 0.772 $\pm$ 0.080 & 0.823 $\pm$ 0.103 & 0.515 $\pm$ 0.029 & -0.117 $\pm$ 0.307 & -- & -- \\
-Correlation & 0.736 $\pm$ 0.081 & 0.784 $\pm$ 0.092 & 0.511 $\pm$ 0.027 & -0.222 $\pm$ 0.308 & 0.791 & 0.794 \\
-Mutual Info & 0.726 $\pm$ 0.092 & 0.777 $\pm$ 0.108 & 0.513 $\pm$ 0.026 & -0.210 $\pm$ 0.272 & 0.782 & 0.784 \\
-LASSO & 0.733 $\pm$ 0.080 & 0.813 $\pm$ 0.110 & 0.506 $\pm$ 0.032 & -0.311 $\pm$ 0.431 & 0.592 & 0.516 \\
-RF Importance & 0.741 $\pm$ 0.068 & 0.793 $\pm$ 0.100 & 0.513 $\pm$ 0.025 & -0.323 $\pm$ 0.410 & 0.760 & 0.734 \\
-Permutation Imp. & 0.680 $\pm$ 0.109 & 0.772 $\pm$ 0.107 & 0.505 $\pm$ 0.030 & -0.383 $\pm$ 0.356 & 0.596 & 0.539 \\
-SHAP (Tree) & 0.734 $\pm$ 0.089 & 0.790 $\pm$ 0.101 & 0.513 $\pm$ 0.025 & -0.368 $\pm$ 0.373 & 0.773 & 0.762 \\
-mRMR & 0.703 $\pm$ 0.092 & 0.795 $\pm$ 0.119 & 0.505 $\pm$ 0.023 & -0.386 $\pm$ 0.364 & 0.520 & 0.424 \\
-IAMB (MB) & 0.712 $\pm$ 0.131 & 0.797 $\pm$ 0.106 & 0.509 $\pm$ 0.024 & -0.254 $\pm$ 0.399 & 0.589 & 0.536 \\
+DAG-X (Sink, CV-$\alpha$) & 0.633 $\pm$ 0.110 & 0.730 $\pm$ 0.149 & 0.531 $\pm$ 0.083 & 0.014 $\pm$ 0.137 & 0.427 & 0.407 \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.624 $\pm$ 0.110 & 0.723 $\pm$ 0.146 & 0.525 $\pm$ 0.086 & 0.014 $\pm$ 0.137 & -- & -- \\
+DAG-X (Ancestors+MB) & 0.729 $\pm$ 0.080 & 0.772 $\pm$ 0.107 & 0.504 $\pm$ 0.030 & 0.014 $\pm$ 0.137 & 0.562 & 0.534 \\
+DAG-X (BootGraph) & -- & -- & -- & -- & 0.439 & 0.436 \\
+All Features & 0.772 $\pm$ 0.080 & 0.823 $\pm$ 0.103 & 0.514 $\pm$ 0.032 & 0.285 $\pm$ 0.053 & -- & -- \\
+Correlation & 0.648 $\pm$ 0.123 & 0.777 $\pm$ 0.094 & 0.501 $\pm$ 0.028 & -0.083 $\pm$ 0.129 & 0.791 & 0.794 \\
+Mutual Info & 0.667 $\pm$ 0.132 & 0.778 $\pm$ 0.104 & 0.498 $\pm$ 0.031 & -0.126 $\pm$ 0.126 & 0.782 & 0.784 \\
+LASSO & 0.656 $\pm$ 0.138 & 0.807 $\pm$ 0.114 & 0.500 $\pm$ 0.028 & 0.383 $\pm$ 0.041 & 0.592 & 0.516 \\
+RF Importance & 0.625 $\pm$ 0.133 & 0.763 $\pm$ 0.132 & 0.503 $\pm$ 0.025 & 0.108 $\pm$ 0.076 & 0.760 & 0.734 \\
+Permutation Imp. & 0.636 $\pm$ 0.126 & 0.767 $\pm$ 0.113 & 0.500 $\pm$ 0.026 & 0.061 $\pm$ 0.138 & 0.596 & 0.539 \\
+SHAP (Tree) & 0.652 $\pm$ 0.128 & 0.782 $\pm$ 0.107 & 0.503 $\pm$ 0.025 & 0.097 $\pm$ 0.113 & 0.773 & 0.762 \\
+mRMR & 0.641 $\pm$ 0.119 & 0.776 $\pm$ 0.133 & 0.510 $\pm$ 0.026 & 0.028 $\pm$ 0.109 & 0.520 & 0.424 \\
+IAMB (MB) & 0.649 $\pm$ 0.129 & 0.795 $\pm$ 0.107 & 0.499 $\pm$ 0.028 & 0.396 $\pm$ 0.050 & 0.589 & 0.536 \\
 \bottomrule
 \end{tabular}%
 }

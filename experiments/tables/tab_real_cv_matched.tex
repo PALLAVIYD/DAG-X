@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\centering
+\caption{Matched-$k$ downstream Random Forest performance (each baseline selects the exact $k$ features chosen by DAG-X per fold; mean $\pm$ std over 5-fold CV $\times$ 10 seeds).}
+\label{tab:real_cv_matched}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Method & adult & breast\_cancer & german\_credit & heart\_cleveland & pima\_diabetes & cal\_housing (RMSE) & Avg. Sel. \\
+\midrule
+DAG-X (Sink, CV-$\alpha$) & 0.835 $\pm$ 0.045 & 0.908 $\pm$ 0.139 & 0.680 $\pm$ 0.052 & 0.801 $\pm$ 0.073 & 0.791 $\pm$ 0.049 & 0.742 $\pm$ 0.145 & 3.50 \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.842 $\pm$ 0.041 & 0.909 $\pm$ 0.139 & 0.663 $\pm$ 0.072 & 0.764 $\pm$ 0.099 & 0.728 $\pm$ 0.065 & 0.766 $\pm$ 0.150 & 3.16 \\
+DAG-X (Ancestors+MB) & 0.842 $\pm$ 0.041 & 0.963 $\pm$ 0.024 & 0.714 $\pm$ 0.039 & 0.843 $\pm$ 0.047 & 0.817 $\pm$ 0.034 & 0.659 $\pm$ 0.052 & 4.55 \\
+All Features & 0.897 $\pm$ 0.015 & 0.990 $\pm$ 0.007 & 0.788 $\pm$ 0.031 & 0.900 $\pm$ 0.040 & 0.821 $\pm$ 0.035 & 0.592 $\pm$ 0.034 & 15.50 \\
+Correlation & 0.846 $\pm$ 0.019 & 0.914 $\pm$ 0.141 & 0.720 $\pm$ 0.035 & 0.828 $\pm$ 0.070 & 0.798 $\pm$ 0.037 & 0.744 $\pm$ 0.138 & 3.50 \\
+Mutual Info & 0.854 $\pm$ 0.024 & 0.911 $\pm$ 0.139 & 0.692 $\pm$ 0.046 & 0.829 $\pm$ 0.063 & 0.792 $\pm$ 0.032 & 0.689 $\pm$ 0.169 & 3.50 \\
+LASSO & 0.858 $\pm$ 0.020 & 0.907 $\pm$ 0.139 & 0.684 $\pm$ 0.041 & 0.838 $\pm$ 0.053 & 0.792 $\pm$ 0.038 & 0.734 $\pm$ 0.154 & 3.50 \\
+RF Importance & 0.857 $\pm$ 0.019 & 0.915 $\pm$ 0.142 & 0.681 $\pm$ 0.075 & 0.803 $\pm$ 0.064 & 0.799 $\pm$ 0.035 & 0.689 $\pm$ 0.165 & 3.50 \\
+Permutation Imp. & 0.863 $\pm$ 0.025 & 0.864 $\pm$ 0.157 & 0.688 $\pm$ 0.055 & 0.807 $\pm$ 0.069 & 0.782 $\pm$ 0.042 & 0.683 $\pm$ 0.168 & 3.50 \\
+SHAP (Tree) & 0.861 $\pm$ 0.019 & 0.914 $\pm$ 0.141 & 0.717 $\pm$ 0.035 & 0.846 $\pm$ 0.058 & 0.796 $\pm$ 0.039 & 0.685 $\pm$ 0.167 & 3.50 \\
+mRMR & 0.867 $\pm$ 0.017 & 0.911 $\pm$ 0.140 & 0.689 $\pm$ 0.043 & 0.783 $\pm$ 0.065 & 0.765 $\pm$ 0.047 & 0.714 $\pm$ 0.160 & 3.50 \\
+IAMB (MB) & 0.821 $\pm$ 0.033 & 0.906 $\pm$ 0.138 & 0.686 $\pm$ 0.038 & 0.838 $\pm$ 0.057 & 0.789 $\pm$ 0.042 & 0.683 $\pm$ 0.167 & 3.50 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
