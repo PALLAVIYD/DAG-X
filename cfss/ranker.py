@@ -56,8 +56,8 @@ class CausalEffectRanker:
         """
         logger.info("Step 4: Ranking and filtering features by causal effect...")
 
-        # Sort by absolute effect size (descending)
-        sorted_estimates = sorted(estimates, key=lambda e: e.abs_effect, reverse=True)
+        # Sort by scale-invariant ranking magnitude (descending)
+        sorted_estimates = sorted(estimates, key=lambda e: e.rank_score, reverse=True)
 
         selected = []
         rejected = []

@@ -121,6 +121,12 @@ class DoCalculusEngine:
             return CausalEffectEstimate(feature=feature, effect_size=0.0,
                                         strategy_used=used_strategy, significant=False)
 
+        if used_strategy == "regression":
+            x_std = float(np.std(self._to_numeric_array(data[feature])))
+            std_effect = abs(effect) * x_std if x_std > 1e-12 else abs(effect)
+        else:
+            std_effect = abs(effect)
+
         # Bootstrap confidence intervals (if enabled and n_bootstrap > 0)
         if not self.use_bootstrap_ci or self.n_bootstrap <= 0:
             significant = abs(effect) > 1e-12
@@ -129,6 +135,7 @@ class DoCalculusEngine:
                 ci_lower=effect, ci_upper=effect,
                 strategy_used=used_strategy, p_value=0.0 if significant else 1.0,
                 significant=significant,
+                standardized_effect=std_effect,
             )
 
         ci_lower, ci_upper, p_value = self._bootstrap_ci(data, estimator_fn)
@@ -138,6 +145,7 @@ class DoCalculusEngine:
             feature=feature, effect_size=effect,
             ci_lower=ci_lower, ci_upper=ci_upper,
             strategy_used=used_strategy, p_value=p_value, significant=significant,
+            standardized_effect=std_effect,
         )
 
     @staticmethod

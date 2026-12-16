@@ -79,11 +79,19 @@ class CausalEffectEstimate:
     strategy_used: str = STRATEGY_BACKDOOR
     p_value: float = 1.0
     significant: bool = False
+    standardized_effect: Optional[float] = None
 
     @property
     def abs_effect(self) -> float:
         """Absolute value of the causal effect size."""
         return abs(self.effect_size)
+
+    @property
+    def rank_score(self) -> float:
+        """Scale-invariant magnitude used for feature ranking when available."""
+        if self.standardized_effect is not None:
+            return abs(self.standardized_effect)
+        return self.abs_effect
 
 
 @dataclass

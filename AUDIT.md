@@ -78,3 +78,11 @@ During Phase 2, `DAG-X` obtained $R^2 = -0.433$ (worse than `all_features` at $-
 3. **Secondary factor (latent confounding)**: On Seed 1, `DAG-X` also included `X_spur2` due to the unobserved confounder $U$ (`confounding_strength = 1.5`), which violates causal sufficiency.
 4. **Fix**: Updated `generate_synthetic_scm` / `generate_interventional_shift_pair` so the train and intervened test sets share the **identical frozen `true_coefs`** and structural equation for $Y$, intervening **only** on `X_spur` (and optionally testing both with/without `X_rev`).
 
+
+---
+
+## 6. Scale-Invariance Bug in Regression Ranking (`CausalEffectRanker` / `DoCalculusEngine`)
+
+- **Symptom:** Scaling a single feature column by `1000.0` with `effect_estimator="regression"` and `top_k` set changed `selected_features_` (`['X1', 'X2']` $\to$ `['X2', 'X3']` in `test_scale_invariance_column_scaling`).
+- **Root Cause:** `_regression_adjustment` in `cfss/do_calculus_engine.py` returns the raw unstandardized OLS slope $\hat{\beta}_{X_j}$ (`reg.coef_[0]`), which scales inversely with column standard deviation ($\hat{\beta} \propto 1/1000$). `CausalEffectRanker` (`cfss/ranker.py`) sorted directly by `abs(effect_size)`, causing high-magnitude-unit columns to drop in rank under `top_k`.
+- **Fix:** Added `standardized_effect` (`abs(effect) * std(X)` for `regression`, `abs(effect)` for scale-invariant quantile-stratified/IPW estimators) and `rank_score` on `CausalEffectEstimate` (`cfss/utils.py`), and updated `CausalEffectRanker` to rank by `rank_score` while preserving raw `effect_size` in `get_report()`. Verified by `test_scale_invariance_column_scaling` in `tests/test_cfss.py`.
