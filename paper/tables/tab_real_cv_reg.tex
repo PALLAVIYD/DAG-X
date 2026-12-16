@@ -1,0 +1,26 @@
+\begin{table}[t]
+\centering
+\caption{California Housing regression RMSE (5-fold CV $\times$ 10 seeds). $p_{\text{Holm}}$ compares 3-model mean RMSE against DAG-X across $n=10$ seeds (8 non-trivial baselines).}
+\label{tab:real_cv_reg}
+\scriptsize
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Matched-$k$} & \multicolumn{3}{c}{Fixed-$k=5$} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Method & LinReg & 3-Model Mean & $p_{\text{Holm}}$ & LinReg & 3-Model Mean & $p_{\text{Holm}}$ \\
+\midrule
+\emph{All Features (Ref.)} & 0.8470 & 0.6701 & -- & 0.8470 & 0.6701 & -- \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.8609 & 0.7220 & -- & 0.8609 & 0.7220 & -- \\
+SHAP (Tree) & 0.8284 & 0.7146 & 0.047 (Loss) & 0.8563 & 0.6735 & 0.016 (Loss) \\
+RF Importance & 0.8340 & 0.7198 & 0.047 (Loss) & 0.8580 & 0.6747 & 0.016 (Loss) \\
+Correlation & 0.8839 & 0.7757 & 0.195 (Tie) & 0.9241 & 0.7383 & 0.105 (Tie) \\
+LASSO & 0.8873 & 0.7717 & 0.316 (Tie) & 0.8990 & 0.7259 & 0.020 (Loss) \\
+Mutual Info & 0.8621 & 0.7369 & 0.387 (Tie) & 0.8566 & 0.6776 & 0.016 (Loss) \\
+Permutation Imp. & 0.8285 & 0.7137 & 0.047 (Loss) & 0.8562 & 0.6718 & 0.016 (Loss) \\
+IAMB (MB) & 0.8317 & 0.7171 & 0.049 (Loss) & 0.8605 & 0.6781 & 0.016 (Loss) \\
+mRMR & 0.8857 & 0.7570 & 1.000 (Tie) & 0.8411 & 0.6720 & 0.016 (Loss) \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.8312 & 0.7567 & Ref. & 0.8312 & 0.7567 & Ref. \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.8374 & 0.7728 & -- & 0.8374 & 0.7728 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

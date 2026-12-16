@@ -1,0 +1,29 @@
+\begin{table}[t]
+\centering
+\caption{Runtime and peak Python memory scaling (\texttt{results/scalability.csv}).}
+\label{tab:scalability}
+\scriptsize
+\begin{tabular}{llcccc}
+\toprule
+Sweep & Variant & $p$ & $n$ & Runtime (s) & Peak Mem (MB) \\
+\midrule
+\texttt{n_features} & \texttt{no_prefilter} & 10 & 500 & 1.72 & 0.50 \\
+\texttt{n_features} & \texttt{no_prefilter} & 20 & 500 & 6.06 & 2.23 \\
+\texttt{n_features} & \texttt{no_prefilter} & 40 & 500 & 7.21 & 2.97 \\
+\texttt{n_features} & \texttt{no_prefilter} & 80 & 500 & 14.55 & 6.32 \\
+\texttt{n_features} & \texttt{prefilter_15} & 10 & 500 & 1.86 & 0.51 \\
+\texttt{n_features} & \texttt{prefilter_15} & 20 & 500 & 3.73 & 2.13 \\
+\texttt{n_features} & \texttt{prefilter_15} & 40 & 500 & 1.82 & 1.47 \\
+\texttt{n_features} & \texttt{prefilter_15} & 80 & 500 & 1.87 & 2.85 \\
+\texttt{n_features} & \texttt{prefilter_15} & 120 & 500 & 2.15 & 4.26 \\
+\texttt{n_features} & \texttt{prefilter_15} & 160 & 500 & 2.23 & 5.67 \\
+\texttt{n_features} & \texttt{prefilter_15} & 200 & 500 & 2.29 & 7.09 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 200 & 3.45 & 0.94 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 500 & 5.99 & 2.23 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 1000 & 11.23 & 2.80 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 2500 & 13.28 & 9.56 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 5000 & 18.36 & 18.75 \\
+\texttt{n_samples} & \texttt{standard} & 19 & 10000 & 40.92 & 45.74 \\
+\bottomrule
+\end{tabular}
+\end{table}

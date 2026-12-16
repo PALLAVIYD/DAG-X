@@ -1,0 +1,47 @@
+\begin{table}[t]
+\centering
+\caption{Panel A: 20-bootstrap selection stability across 6 real datasets. Panel B: Key DAG-X ablations on synthetic SCM + Heart Cleveland (\texttt{results/ablations.csv}).}
+\label{tab:stability_ablations}
+\scriptsize
+\begin{tabular}{lccc}
+\toprule
+\multicolumn{4}{l}{\textbf{Panel A: Bootstrap Selection Stability (6 Real Datasets)}} \\
+Method & Jaccard & Kuncheva & Mean $k$ \\
+\midrule
+Correlation & 0.7912 & 0.7938 & 5.00 \\
+Mutual Info & 0.7821 & 0.7841 & 5.00 \\
+SHAP (Tree) & 0.7726 & 0.7620 & 5.00 \\
+RF Importance & 0.7603 & 0.7337 & 5.00 \\
+Permutation Imp. & 0.5964 & 0.5391 & 5.00 \\
+LASSO & 0.5919 & 0.5160 & 5.00 \\
+IAMB (MB) & 0.5891 & 0.5362 & 4.98 \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.5617 & 0.5339 & 4.59 \\
+mRMR & 0.5196 & 0.4240 & 5.00 \\
+DAG-X (BootGraph) & 0.4393 & 0.4362 & 3.31 \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.4269 & 0.4074 & 3.58 \\
+\midrule
+\multicolumn{4}{l}{\textbf{Panel B: Hyperparameter \& Estimator Ablations}} \\
+Ablation Setting & Synth.\ $F_1$ (Parents) & Heart LogReg AUC & Runtime (s) \\
+\midrule
+\texttt{alpha=0.005} & 0.8333 & 0.8631 & 4.49 \\
+\texttt{alpha=0.01} & 0.8333 & 0.8608 & 3.46 \\
+\texttt{alpha=0.05} & 0.7778 & 0.8539 & 4.28 \\
+\texttt{alpha=0.1} & 0.6667 & 0.8496 & 4.50 \\
+\texttt{alpha=0.2} & 0.6667 & 0.8843 & 5.67 \\
+\texttt{alpha=cv} & 0.6667 & 0.8575 & 32.68 \\
+\texttt{effect_estimator=ipw} & 0.5000 & 0.8400 & 5.19 \\
+\texttt{effect_estimator=regression} & 0.7778 & 0.8539 & 4.26 \\
+\texttt{effect_estimator=stratified} & 0.5000 & 0.8354 & 5.37 \\
+\texttt{n_samples=1000} & 0.7778 & 0.8539 & 4.27 \\
+\texttt{n_samples=200} & 0.7222 & 0.8539 & 2.20 \\
+\texttt{n_samples=500} & 0.8333 & 0.8539 & 3.11 \\
+\texttt{n_samples=5000} & 0.6667 & 0.8539 & 7.49 \\
+\texttt{top_k=2} & 0.4444 & 0.7685 & 4.26 \\
+\texttt{top_k=4} & 0.6667 & 0.8481 & 4.26 \\
+\texttt{top_k=6} & 0.8718 & 0.8558 & 4.32 \\
+\texttt{top_k=8} & 0.8444 & 0.8552 & 4.29 \\
+\texttt{use_bootstrap_ci=False} & 0.7778 & 0.8547 & 2.62 \\
+\texttt{use_bootstrap_ci=True} & 0.7778 & 0.8539 & 4.26 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,5 @@
+- Empirical evaluation of PC-based causal feature selection (DAG-X) vs. 8 baselines.
+- On 5 pgmpy networks, DAG-X scores F1=0.313 vs. IAMB F1=0.475 at ~200x runtime.
+- Under latent confounding, DAG-X picks intervened spurious features (R2=0.043).
+- Identifiability flags are unreliable when causal sufficiency is violated.
+- Inner-CV alpha yields worse synthetic recovery (F1=0.667) than fixed alpha=0.01.
