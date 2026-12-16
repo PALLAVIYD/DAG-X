@@ -1,160 +1,197 @@
-# Phase 2c Experimental Results Summary (`full` Configuration)
+# DAG-X (`cfss`) Experimental Results Summary (Phase 2d)
 
-All results below are generated with the **same unified Phase 2b/2c code version** (`experiments/run_all.py`, `experiments/make_tables.py`, `experiments/make_figures.py`), stored as raw CSVs in `results/`, and detailed with post-Phase-2 rationale in `DESIGN_CHANGES.md`. Every comparison reports **mean**, **95% percentile bootstrap confidence interval** (2,000 resamples), and **Holm-corrected paired Wilcoxon signed-rank $p$-value**. A difference is labeled **Win** or **Loss** **only** when $p_{\text{Holm}} < 0.05$; otherwise it is labeled **Tie**.
-
----
-
-## 1. Frozen Main Configuration (Chosen A Priori, Not by Test Results)
-
-- **Main `DAG-X` configuration**: `mode = "ancestors"`, `alpha = "cv"` (3-fold inner CV over $\{0.01, 0.05, 0.1, 0.2\}$ strictly on training data), `n_graph_bootstrap = 1`, `max_cond_vars = 3`, `max_features_prefilter = 15`, `effect_estimator = "regression"` (continuous targets) / `"auto"` (discrete targets), and `target_is_sink = True` (terminal outcome background knowledge).
-- **Non-sink graphs with target children**: When the ground-truth graph is known to permit outgoing edges from $Y$ (`pgmpy` Bayesian networks and synthetic SCMs with reverse-causal children $Y \to X_{\text{rev}}$), **`target_is_sink = False` is the theoretically valid setting** (forbidding `Y -> child` edges forces false-positive `child -> Y` orientations). Below, **both `target_is_sink = True` and `target_is_sink = False` are reported separately** on `pgmpy` and synthetic recovery.
-- **Ablation-only variants**: `dag_x_nosink` (`target_is_sink=False`), `dag_x_mb` (`mode="ancestors+mb"`, `target_is_sink=False`), `dag_x_bootgraph` (`n_graph_bootstrap=5`, edge threshold `0.5`), and fixed $\alpha \in \{0.005, 0.01, 0.05, 0.1, 0.2\}$.
+All numbers below are computed directly from CSV outputs in `results/` (`recovery_pgmpy.csv`, `recovery_synthetic.csv`, `real_cv.csv`, `distribution_shift.csv`, `synth_shift_diagnosis.csv`, `heart_icp_loso.csv`, `stability.csv`, `ablations.csv`, `scalability.csv`, `case_study_heart_report.csv`).
 
 ---
 
-## 2. Corrected Synthetic Interventional-Shift Results (Single Table, $n_{\text{pairs}} = 30$)
+## 1. Canonical Configuration & Provenance
 
-`DAG-X (ancestors)`, `DAG-X (ancestors+mb)`, `True-Parents Oracle`, and all 9 baselines on `synthetic_interventional` (`spurious_intervened`, 10 seeds $\times$ 3 downstream models, `matched_k`, $p=19$ features, $n=1000$, latent confounding $=1.5$, frozen `true_coefs`).
+The canonical `DAG-X` configuration (`dag_x`) was **frozen before Phase 2c runs, after design changes following Phase 2** (full provenance in [DESIGN_CHANGES.md](file:///C:/Projects/DAG-X-main%20(1)/DAG-X-main/DESIGN_CHANGES.md)):
+- **`mode = "ancestors"`** (hybrid predictive variant `dag_x_mb` uses `mode = "ancestors+mb"`, `target_is_sink = False`)
+- **`target_is_sink = True`** via `ExpertKnowledge` (with `target_is_sink = False` reported separately as `dag_x_nosink` on ground-truth graph benchmarks where $Y$ has observed children)
+- **`alpha = "cv"`** (3-fold inner CV over $\{0.01, 0.05, 0.1, 0.2\}$ inside `fit()` only)
+- **`n_graph_bootstrap = 1`** (`n_graph_bootstrap = 5` evaluated as stability ablation `dag_x_bootgraph`)
+- **`effect_estimator`**: `"regression"` (continuous) / `"auto"` stratified (discrete), `max_features_prefilter = 15`
 
-| Method | Avg. $|S|$ | Test $R^2$ Mean | 95% Bootstrap CI | Diff (DAG-X $-$ Method) | $p_{\text{raw}}$ vs DAG-X | $p_{\text{Holm}}$ vs DAG-X | Verdict |
+---
+
+## 2. Where DAG-X Wins, Ties, and Loses (8 Non-Trivial Baselines; Independent Units)
+
+Per Phase 2d statistical rules, **`all_features` is excluded** from all Wins/Ties/Losses counts and Friedman tests (shown only as a full-set reference comparator). Pairwise Wilcoxon + Holm tests ($\alpha = 0.05$) are applied to **independent-unit suites with $n > 6$**; for suites with $n \le 6$ units, exact counts are reported instead of Win/Tie/Loss significance labels. Correlated CV fold-level tests ($n=750$) are separated as supplementary only.
+
+### Summary vs. the 8 Non-Trivial Baselines (`correlation`, `mutual_info`, `lasso`, `rf_importance`, `perm_importance`, `shap_tree`, `mrmr`, `iamb`)
+
+| Benchmark Suite | Indep. Unit ($n$) | `dag_x` W / T / L (or Counts) | Key Specific Results vs. Non-Trivial Baselines |
+| :--- | :--- | :--- | :--- |
+| **Synthetic Recovery ($F_1$ parents)** | 18 configs | **4 / 2 / 2** | **Wins**: `correlation`, `mutual_info`, `mrmr`, `rf_importance` ($p_{\text{Holm}} \le 0.038$); **Ties**: `perm_importance`, `shap_tree`; **Losses**: `iamb` (`0.8315` vs `0.6810`, $p_{\text{Holm}}=0.0017$), `lasso` (`0.8111`, $p_{\text{Holm}}=0.0021$). |
+| **Synthetic Recovery (spurious sel.)** | 18 configs | **3 / 3 / 2** | Selects fewer spurious features (`0.77`) than `correlation` (`2.82`), `mutual_info` (`2.42`), `rf_importance` (`1.41`), $p_{\text{Holm}} \le 0.033$; more than `iamb` (`0.01`, $p_{\text{Holm}}=0.0051$) and `lasso` (`0.13`, $p_{\text{Holm}}=0.0074$). |
+| **Synthetic Interventional Shift ($R^2$)** | 10 seeds | **0 / 6 / 2** | **Losses**: `iamb` (`0.4285`) and `lasso` (`0.4119`) vs `dag_x` (`0.0431` diag / `0.0318` prefilter, $p_{\text{Holm}} \le 0.0176$). Numerically above `correlation` (`-0.1046`) and `mutual_info` (`-0.1471`), which are **Ties** after Holm correction at $n=10$ ($p_{\text{Holm}} = 0.186 / 0.082$ diag; $0.0684$ prefilter). |
+| **Real Clf CV (`matched_k`, AUC)** | 5 datasets / 15 blocks | Friedman $\chi^2=19.04$ ($p=0.0147$) / $\chi^2=41.48$ ($p=1.7\times 10^{-6}$) | **Counts ($n=5$ datasets)**: better than `perm_importance` & `mrmr` on 3/5; `lasso`, `rf_importance`, `iamb` on 1/5; worse on **5/5** vs `shap_tree`, `correlation`, `mutual_info`. *(In contrast, `dag_x_mb` is better on 4/5 vs 5 baselines, 3/5 vs `correlation`, 2/5 vs `shap_tree`—though using `4.47` vs `3.45` features.)* |
+| **Real Clf CV (`fixed_5`, AUC)** | 5 datasets / 15 blocks | Friedman $\chi^2=26.13$ ($p=0.0010$) / $\chi^2=55.89$ ($p=3.0\times 10^{-9}$) | **Counts ($n=5$ datasets)**: worse on **5/5** vs `correlation`, `mutual_info`, `lasso`, `rf_importance`, `perm_importance`, `shap_tree`, `mrmr`, and **4/5** vs `iamb`. `dag_x_mb` better on 3/5 vs `perm_importance`/`mrmr`, worse on **5/5** vs `shap_tree`/`correlation`. |
+| **Cal Housing LinReg (`matched_k`, RMSE)** | 10 seeds | **0 / 8 / 0** | Nominally lowest error against `lasso` (`0.8312` vs `0.8873`, $p_{\text{raw}}=0.0098$, $p_{\text{Holm}}=0.0781$) and `correlation` (`0.8839`, $p_{\text{raw}}=0.0273$, $p_{\text{Holm}}=0.1914$), all 8 **Ties** under Holm. *(Under `fixed_5` LinReg: **1 / 7 / 0**, beating `correlation` $p_{\text{Holm}}=0.0312$.)* |
+| **Cal Housing 3-Model Mean (RMSE)** | 10 seeds | **0 / 4 / 4** (`matched_k`) / **0 / 1 / 7** (`fixed_5`) | Tree-based selectors outperform `dag_x` (`0.7567`) on RF/GB (`matched_k` losses to `rf`, `perm`, `shap`, `iamb`, $p_{\text{Holm}} \le 0.0488$; `fixed_5` loses to all except `correlation`). |
+| **Heart 4-Site Shift (`matched_k`, AUC)** | 12 site pairs | **0 / 7 / 1** | **Loss**: `mutual_info` (`0.6708` vs `0.6290`, $p_{\text{Holm}}=0.0312$); 7 Ties. *(Under `fixed_5`: **0 / 0 / 8**, loses to all 8 baselines, $p_{\text{Holm}} \le 0.0210$.)* Note: `dag_x_mb` achieves `0.7331` (**2/6/0** at `matched_k` with `3.90` features vs `2.13`; **0/8/0** at `fixed_5`). |
+| **Semi-Synthetic Diabetes Shift (AUC)** | 10 seeds | **0 / 8 / 0** | `dag_x` achieves highest point mean (`0.5348` vs `0.5006–0.5201`), but all 8 pairwise comparisons are **Ties** ($p_{\text{Holm}} \ge 0.625$). |
+| **`pgmpy` BN Recovery ($F_1$ parents)** | 5 BNs | Counts only ($n=5$) | Better on **2/5** vs `mutual_info` and `mrmr`; **1/5** vs `correlation`, `lasso`, `rf`, `perm`, `shap`; **0/5** vs `iamb`. `dag_x_mb`: better **4/5** vs `mutual_info`/`mrmr`, **3/5** vs `correlation`, **1/5–2/5** vs others. |
+| **Subgroup Clf Shift (`matched_k`, AUC)** | 4 datasets | Counts only ($n=4$) | Better on **2/4** vs `perm_importance`; **1/4** vs `correlation`, `mutual_info`, `lasso`, `rf`, `mrmr`, `iamb`; **0/4** vs `shap_tree`. |
+| **Stability (20 Bootstraps, Jaccard)** | 6 datasets | Counts only ($n=6$) | Lower stability than `correlation`, `mutual_info`, `shap_tree`, `rf_importance`, `iamb`, `lasso` on **6/6** datasets (`0.4269` vs `0.5891–0.7912`); better on **1/6** vs `perm_importance`, **2/6** vs `mrmr`. |
+
+---
+
+## 3. Ground-Truth Feature Recovery (`pgmpy` BNs & Synthetic SCMs)
+
+When target $Y$ has observed children (all `pgmpy` BNs except `asia` and all synthetic SCMs), **`target_is_sink = False` (`dag_x_nosink`) is the structurally valid specification**; `target_is_sink = True` (`dag_x`) is shown alongside to isolate the effect of the sink constraint.
+
+### 3A. `pgmpy` Bayesian Networks (5 BNs $\times$ 4 Sample Sizes $\times$ 5 Seeds = 100 Runs/Method)
+
+| Method | Mean $F_1$ (Parents) | Mean Precision (Parents) | Mean Recall (Parents) | Mean $F_1$ (MB) | Mean `n_sel` | Mean Runtime (s) | Counts Better than `dag_x`? |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **DAG-X (`ancestors`, ref.)** | 5.00 | 0.0318 | [-0.0150, 0.0842] | -- | -- | -- | -- |
-| **DAG-X (`ancestors+mb`)** | 5.00 | 0.0318 | [-0.0150, 0.0842] | 0.0000 | 1.0000 | 1.0000 | **Tie** |
-| **True-Parents Oracle** | 7.00 | **0.5134** | [0.4954, 0.5318] | -0.4816 | $<10^{-4}$ | $<10^{-4}$ | **Loss** |
-| `all_features` | 19.00 | 0.3803 | [0.3492, 0.4097] | -0.3485 | $<10^{-4}$ | $<10^{-4}$ | **Loss** |
-| `correlation` | 5.00 | -0.1046 | [-0.1460, -0.0644] | +0.1363 | $<10^{-4}$ | $<10^{-4}$ | **Win** |
-| `mutual_info` | 5.00 | -0.1471 | [-0.1932, -0.1022] | +0.1789 | $<10^{-4}$ | $<10^{-4}$ | **Win** |
-| `lasso` | 5.00 | 0.4119 | [0.3955, 0.4290] | -0.3801 | $<10^{-4}$ | $<10^{-4}$ | **Loss** |
-| `rf_importance` | 5.00 | 0.1149 | [0.0900, 0.1393] | -0.0832 | 0.0037 | 0.0187 | **Loss** |
-| `perm_importance` | 5.00 | 0.0685 | [0.0189, 0.1128] | -0.0368 | 0.0841 | 0.2522 | **Tie** |
-| `shap_tree` | 5.00 | 0.0989 | [0.0580, 0.1337] | -0.0671 | 0.0099 | 0.0397 | **Loss** |
-| `mrmr` | 5.00 | 0.0331 | [-0.0071, 0.0683] | -0.0013 | 0.1241 | 0.2522 | **Tie** |
-| `iamb` | 5.00 | 0.4285 | [0.4091, 0.4483] | -0.3968 | $<10^{-4}$ | $<10^{-4}$ | **Loss** |
+| `iamb` | 0.4753 | 0.4277 | 0.5750 | 0.6302 | 4.21 | 0.12 | `dag_x` better on 0/5 BNs |
+| `shap_tree` | 0.4648 | 0.3600 | 0.6842 | 0.6564 | 5.00 | 1.26 | `dag_x` better on 1/5 BNs |
+| `lasso` | 0.4566 | 0.3560 | 0.6650 | 0.6931 | 5.00 | 0.03 | `dag_x` better on 1/5 BNs |
+| `perm_importance` | 0.4491 | 0.3480 | 0.6617 | 0.6367 | 5.00 | 2.48 | `dag_x` better on 1/5 BNs |
+| `rf_importance` | 0.4289 | 0.3320 | 0.6308 | 0.6262 | 5.00 | 0.42 | `dag_x` better on 1/5 BNs |
+| **`dag_x_mb`** *(Sink=False, Anc+MB)* | **0.4188** | **0.3702** | **0.5583** | **0.5764** | **3.94** | **5.57** | Better than `dag_x` (`0.3129`) |
+| `correlation` | 0.3937 | 0.3040 | 0.5833 | 0.6284 | 5.00 | 0.01 | `dag_x` better on 1/5 BNs |
+| `mrmr` | 0.3777 | 0.2900 | 0.5642 | 0.4944 | 5.00 | 0.26 | `dag_x` better on 2/5 BNs |
+| `mutual_info` | 0.3681 | 0.2800 | 0.5542 | 0.5264 | 5.00 | 0.26 | `dag_x` better on 2/5 BNs |
+| **`dag_x`** *(Sink=True, canonical)* | **0.3129** | **0.3125** | **0.3667** | **0.4085** | **2.75** | **24.96** | Reference |
+| **`dag_x_nosink`** *(Sink=False, valid for non-sink Y)* | **0.3082** | **0.3083** | **0.3617** | **0.3969** | **2.67** | **24.05** | Similar to `dag_x` |
+| *`all_features` (Reference)* | *0.3007* | *0.1835* | *1.0000* | *0.5242* | *19.60* | *0.00* | *Full-set ref.* |
 
-*Summary vs. 9 baselines*: **2 Wins** (`correlation`, `mutual_info`), **2 Ties** (`mrmr`, `perm_importance`), **5 Losses** (`all_features`, `iamb`, `lasso`, `rf_importance`, `shap_tree`); also loses to `true_parents_oracle` and ties `dag_x_mb`. Root cause of Phase 2's $-0.433$ bug vs. $+0.032$ here is documented in `DESIGN_CHANGES.md` and `AUDIT.md`.
+### 3B. Synthetic SCMs (`recovery_synthetic.csv`, 18 Configs $\times$ 5 Seeds = 90 Runs/Method)
 
----
-
-## 3. Real-Dataset Classification CV: `dag_x`, `dag_x_mb`, and ALL 9 Baselines (`results/real_cv.csv`, $n_{\text{pairs}} = 750$)
-
-### A. Protocol 1 — Matched-$k$ Classification Table (Baselines Matched to Fold-Level `dag_x` $|S|$)
-
-- **Feature counts selected**: `dag_x` and the 8 matched-$k$ subset baselines all select an average of **3.45** features (Adult 4.98, Breast Cancer 1.88, German Credit 3.40, Heart Cleveland 3.56, Pima Diabetes 3.42); `all_features` uses **17.00**; ablation **`dag_x_mb` selects 4.47 features** on average (1.02 more than matched-$k$ baselines and 3.45-matched `dag_x`, because it supplements ancestors up to `top_k=5`: Adult 5.00, Breast Cancer 2.82, German Credit 4.64, Heart Cleveland 4.98, Pima Diabetes 4.92).
-
-| Method | Avg. $|S|$ | Clf AUC Mean [95% CI] | vs `dag_x` ($p_{\text{Holm}}$ / Verdict) | vs `dag_x_mb` ($p_{\text{Holm}}$ / Verdict) |
-| :--- | :---: | :---: | :---: | :---: |
-| **`dag_x` (Frozen Main)** | 3.45 | 0.8147 [0.8074, 0.8222] | -- | $<10^{-4}$ (**Loss** for `dag_x`) |
-| **`dag_x_mb` (Hybrid Ablation)** | 4.47 | 0.8423 [0.8366, 0.8488] | $<10^{-4}$ (**Win** over `dag_x`) | -- |
-| `all_features` | 17.00 | **0.8735** [0.8679, 0.8795] | $<10^{-4}$ (**Loss**; $-0.0588$) | $<10^{-4}$ (**Loss**; $-0.0311$) |
-| `correlation` | 3.45 | 0.8300 [0.8231, 0.8370] | $<10^{-4}$ (**Loss**; $-0.0153$) | 0.0015 (**Win**; $+0.0123$) |
-| `mutual_info` | 3.45 | 0.8244 [0.8173, 0.8318] | $<10^{-4}$ (**Loss**; $-0.0096$) | $<10^{-4}$ (**Win**; $+0.0180$) |
-| `lasso` | 3.45 | 0.8271 [0.8200, 0.8345] | $<10^{-4}$ (**Loss**; $-0.0123$) | $<10^{-4}$ (**Win**; $+0.0153$) |
-| `rf_importance` | 3.45 | 0.8200 [0.8127, 0.8275] | $<10^{-4}$ (**Loss**; $-0.0053$) | $<10^{-4}$ (**Win**; $+0.0224$) |
-| `perm_importance` | 3.45 | 0.8113 [0.8042, 0.8188] | 0.5539 (**Tie**; $+0.0034$) | $<10^{-4}$ (**Win**; $+0.0310$) |
-| `shap_tree` | 3.45 | 0.8351 [0.8283, 0.8421] | $<10^{-4}$ (**Loss**; $-0.0204$) | 0.2102 (**Tie**; $+0.0072$) |
-| `mrmr` | 3.45 | 0.8076 [0.8002, 0.8151] | $<10^{-4}$ (**Win**; $+0.0071$) | $<10^{-4}$ (**Win**; $+0.0347$) |
-| `iamb` | 3.45 | 0.8222 [0.8151, 0.8294] | 0.0022 (**Loss**; $-0.0074$) | $<10^{-4}$ (**Win**; $+0.0202$) |
-
-- **`matched_k` W/T/L vs. all 9 baselines**: `dag_x`: **1W / 1T / 7L**. `dag_x_mb`: **7W / 1T / 1L** *(note $|S|=4.47$ vs $3.45$ for subset baselines and $17.00$ for `all_features`)*.
-
-### B. Protocol 2 — Fixed-$k=5$ Classification Table
-
-- **Feature counts selected**: `correlation`, `mutual_info`, `lasso`, `rf_importance`, `perm_importance`, `shap_tree`, `mrmr` each select **5.00** features; `iamb` selects **4.96**; `all_features` selects **17.00**; `dag_x` selects **3.45** ($-1.55$ vs fixed-5 baselines); **`dag_x_mb` selects 4.47** ($-0.53$ vs fixed-5 baselines).
-
-| Method | Avg. $|S|$ | Clf AUC Mean [95% CI] | vs `dag_x` ($p_{\text{Holm}}$ / Verdict) | vs `dag_x_mb` ($p_{\text{Holm}}$ / Verdict) |
-| :--- | :---: | :---: | :---: | :---: |
-| **`dag_x` (Frozen Main)** | 3.45 | 0.8147 [0.8074, 0.8222] | -- | $<10^{-4}$ (**Loss** for `dag_x`) |
-| **`dag_x_mb` (Hybrid Ablation)** | 4.47 | 0.8423 [0.8366, 0.8488] | $<10^{-4}$ (**Win** over `dag_x`) | -- |
-| `all_features` | 17.00 | **0.8735** [0.8679, 0.8795] | $<10^{-4}$ (**Loss**; $-0.0588$) | $<10^{-4}$ (**Loss**; $-0.0311$) |
-| `correlation` | 5.00 | 0.8527 [0.8469, 0.8593] | $<10^{-4}$ (**Loss**; $-0.0380$) | $<10^{-4}$ (**Loss**; $-0.0104$) |
-| `mutual_info` | 5.00 | 0.8468 [0.8404, 0.8538] | $<10^{-4}$ (**Loss**; $-0.0320$) | $<10^{-4}$ (**Loss**; $-0.0044$) |
-| `lasso` | 5.00 | 0.8504 [0.8441, 0.8576] | $<10^{-4}$ (**Loss**; $-0.0357$) | $<10^{-4}$ (**Loss**; $-0.0081$) |
-| `rf_importance` | 5.00 | 0.8538 [0.8482, 0.8600] | $<10^{-4}$ (**Loss**; $-0.0390$) | $<10^{-4}$ (**Loss**; $-0.0114$) |
-| `perm_importance` | 5.00 | 0.8448 [0.8384, 0.8516] | $<10^{-4}$ (**Loss**; $-0.0300$) | 0.0060 (**Loss**; $-0.0024$) |
-| `shap_tree` | 5.00 | 0.8570 [0.8514, 0.8634] | $<10^{-4}$ (**Loss**; $-0.0423$) | $<10^{-4}$ (**Loss**; $-0.0147$) |
-| `mrmr` | 5.00 | 0.8326 [0.8257, 0.8402] | $<10^{-4}$ (**Loss**; $-0.0179$) | $<10^{-4}$ (**Win**; $+0.0097$) |
-| `iamb` | 4.96 | 0.8445 [0.8382, 0.8516] | $<10^{-4}$ (**Loss**; $-0.0298$) | 0.0238 (**Loss**; $-0.0021$) |
-
-- **`fixed_5` W/T/L vs. all 9 baselines**: `dag_x`: **0W / 0T / 9L**. `dag_x_mb`: **1W / 0T / 8L**.
-- **California Housing `LinearRegression` RMSE (`matched_k`, $n=50$)**: `dag_x` = **0.8312** [0.7968, 0.8763] (**4W / 3T / 2L**: beats `all_features` 0.8470, `correlation` 0.8839, `iamb` 0.8317, `rf_importance` 0.8340; ties `lasso`, `mrmr`, `mutual_info`; loses to `perm_importance` 0.8285 and `shap_tree` 0.8284). Under `fixed_5`: **1W / 8T / 0L** (beats `mrmr` 0.8411).
+| Method | Mean $F_1$ (Parents) | Mean Prec. (Parents) | Mean Recall (Parents) | Mean $F_1$ (MB) | Spurious Sel. | Mean `n_sel` | $p_{\text{Holm}}$ ($F_1$ vs `dag_x`, $n=18$) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| *`true_parents_oracle` (Upper Bound)* | *1.0000* | *1.0000* | *1.0000* | *0.8235* | *0.0000* | *7.00* | *Upper-bound oracle* |
+| `iamb` | 0.8315 | 0.9978 | 0.7127 | 0.6652 | 0.0111 | 5.00 | `0.0017` (**Loss** for `dag_x`) |
+| `lasso` | 0.8111 | 0.9733 | 0.6952 | 0.6489 | 0.1333 | 5.00 | `0.0021` (**Loss** for `dag_x`) |
+| `perm_importance` | 0.7000 | 0.8400 | 0.6000 | 0.5674 | 0.7444 | 5.00 | `0.4211` (**Tie**) |
+| **`dag_x_mb`** *(Ancestors+MB)* | **0.6833** | **0.8200** | **0.5857** | **0.5644** | **0.7667** | **5.00** | *Comparator* |
+| **`dag_x`** *(Sink=True, canonical)* | **0.6810** | **0.8200** | **0.5825** | **0.5623** | **0.7667** | **4.98** | Reference |
+| **`dag_x_nosink`** *(Sink=False, valid for non-sink Y)* | **0.6810** | **0.8200** | **0.5825** | **0.5623** | **0.7667** | **4.98** | Identical to `dag_x` |
+| `shap_tree` | 0.6278 | 0.7533 | 0.5381 | 0.5096 | 1.1778 | 5.00 | `0.1216` (**Tie**) |
+| `rf_importance` | 0.5796 | 0.6956 | 0.4968 | 0.4785 | 1.4111 | 5.00 | `0.0383` (**Win** for `dag_x`) |
+| `mrmr` | 0.5722 | 0.6867 | 0.4905 | 0.4859 | 0.9444 | 5.00 | `0.0058` (**Win** for `dag_x`) |
+| `mutual_info` | 0.2870 | 0.3444 | 0.2460 | 0.3422 | 2.4222 | 5.00 | `0.0015` (**Win** for `dag_x`) |
+| `correlation` | 0.2778 | 0.3333 | 0.2381 | 0.2904 | 2.8222 | 5.00 | `0.0016` (**Win** for `dag_x`) |
+| *`all_features` (Reference)* | *0.4707* | *0.3163* | *1.0000* | *0.6067* | *4.0000* | *27.89* | *Full-set ref.* |
 
 ---
 
-## 4. Re-Run Ground-Truth Recovery (`pgmpy` BNs and Synthetic SCMs, Current Code Version)
+## 4. Downstream Performance on Real Datasets (`results/real_cv.csv`)
 
-### A. `pgmpy` Discrete Bayesian Networks (`results/recovery_pgmpy.csv`, $n_{\text{pairs}} = 100$)
-*Target nodes (`either`, `Mek`, `HypoxiaInO2`, `Accident`, `CATECHOL`) all have outgoing child edges in the true BNs; therefore **`target_is_sink = False` is the valid specification**, while `target_is_sink = True` is shown for direct comparison.*
+Five classification datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models = 750 evaluations/method) plus California Housing regression. For classification, 95% bootstrap CIs are computed across the **50 dataset-seed means** (`5 datasets x 10 seeds`).
 
-| Method | $n=5000$ Prec. (Pa) | $n=5000$ Rec. (Pa) | $n=5000$ F1 (Pa) | $n=5000$ F1 (MB) | All-$n$ F1 (Pa) [95% CI] | vs `dag_x` ($p_{\text{Holm}}$) | vs `dag_x_nosink` ($p_{\text{Holm}}$) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`dag_x` (`target_is_sink=True`)** | 0.367 $\pm$ 0.233 | 0.497 $\pm$ 0.342 | 0.412 $\pm$ 0.256 | 0.576 $\pm$ 0.234 | 0.3129 [0.2602, 0.3659] | -- | 0.5862 (**Tie**) |
-| **`dag_x_nosink` (`target_is_sink=False`)** | 0.394 $\pm$ 0.265 | 0.497 $\pm$ 0.342 | 0.422 $\pm$ 0.261 | 0.540 $\pm$ 0.282 | 0.3082 [0.2537, 0.3614] | 0.5862 (**Tie**) | -- |
-| `dag_x_mb` (`ancestors+mb`, ablation) | 0.396 $\pm$ 0.208 | 0.683 $\pm$ 0.328 | 0.490 $\pm$ 0.237 | 0.718 $\pm$ 0.217 | 0.4188 [0.3687, 0.4689] | $<10^{-4}$ (**Win**) | $<10^{-4}$ (**Win**) |
-| `all_features` | 0.183 $\pm$ 0.091 | 1.000 $\pm$ 0.000 | 0.301 $\pm$ 0.127 | 0.524 $\pm$ 0.198 | 0.3007 [0.2771, 0.3257] | 0.4469 (**Tie**) | 0.6721 (**Tie**) |
-| `correlation` | 0.328 $\pm$ 0.190 | 0.617 $\pm$ 0.355 | 0.421 $\pm$ 0.240 | 0.660 $\pm$ 0.170 | 0.3937 [0.3489, 0.4386] | 0.0031 (**Loss**) | 0.0016 (**Loss**) |
-| `mutual_info` | 0.280 $\pm$ 0.208 | 0.567 $\pm$ 0.397 | 0.371 $\pm$ 0.267 | 0.533 $\pm$ 0.215 | 0.3681 [0.3225, 0.4139] | 0.0266 (**Loss**) | 0.0158 (**Loss**) |
-| `lasso` | 0.360 $\pm$ 0.153 | 0.667 $\pm$ 0.285 | 0.460 $\pm$ 0.189 | **0.724 $\pm$ 0.137** | 0.4566 [0.4183, 0.4953] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| `rf_importance` | 0.344 $\pm$ 0.158 | 0.647 $\pm$ 0.305 | 0.443 $\pm$ 0.200 | 0.642 $\pm$ 0.189 | 0.4289 [0.3905, 0.4681] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| `perm_importance` | 0.360 $\pm$ 0.200 | 0.693 $\pm$ 0.394 | 0.466 $\pm$ 0.254 | 0.687 $\pm$ 0.194 | 0.4491 [0.4062, 0.4910] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| `shap_tree` | 0.384 $\pm$ 0.140 | 0.737 $\pm$ 0.310 | **0.497 $\pm$ 0.183** | 0.682 $\pm$ 0.188 | 0.4648 [0.4275, 0.5040] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| `mrmr` | 0.328 $\pm$ 0.098 | 0.630 $\pm$ 0.254 | 0.425 $\pm$ 0.135 | 0.548 $\pm$ 0.169 | 0.3777 [0.3474, 0.4088] | 0.0055 (**Loss**) | 0.0031 (**Loss**) |
-| `iamb` | 0.339 $\pm$ 0.129 | 0.600 $\pm$ 0.231 | 0.426 $\pm$ 0.153 | 0.673 $\pm$ 0.151 | **0.4753** [0.4264, 0.5284] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
+### 4A. Classification — `matched_k` vs. `fixed_5` Protocols (with `dag_x_mb` Included)
 
-*W/T/L vs. 9 baselines (`pgmpy` parent F1)*: Both `dag_x` and `dag_x_nosink` score **0W / 1T / 8L**. At $n=5000$, `dag_x_nosink` achieves higher parent precision (**0.394** vs **0.367**) and F1 (**0.422** vs **0.412**) than `target_is_sink=True` with fewer features (**3.12** vs **3.44**).
+**Important caveat on `matched_k` vs `dag_x_mb`:** In `matched_k`, each baseline selects the number of features selected by canonical **`dag_x`** in that fold (mean **`3.45`** features across datasets), whereas `dag_x_mb` selects **`4.47`** features (up to `top_k=5` using Markov-blanket neighbors). Thus `fixed_5` (where baselines select **`5.00`**, except `iamb` at `4.96`) is the fairer subset-size comparison for `dag_x_mb`, while `matched_k` matches subset size specifically to `dag_x`.
 
-### B. Synthetic SCM Recovery with True-Parents Oracle (`results/recovery_synthetic.csv`, $n_{\text{pairs}} = 90$)
-*Synthetic SCMs contain reverse-causal children $Y \to X_{\text{rev}}$; thus `target_is_sink = False` applies structurally, though `target_is_sink = True` produced identical parent F1 and spurious counts (`0.6810` and `0.7667`) across all 90 runs because realistic $X_{\text{rev}}$ noise prevented false reverse orientation.*
+| Method | `matched_k` 5-DS Mean AUC [95% CI (50 DS-Seeds)] | `matched_k` Avg `n_sel` | `matched_k` Friedman Rank ($n=15$ blocks, $k=10$ / $k=9^*$) | `matched_k` `dag_x` Better on DS (/5) | `fixed_5` 5-DS Mean AUC [95% CI (50 DS-Seeds)] | `fixed_5` Avg `n_sel` | `fixed_5` Friedman Rank ($n=15$ blocks, $k=10$ / $k=9^*$) | `fixed_5` `dag_x` Better on DS (/5) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *`all_features` (Ref.)* | *0.8735 [0.8531, 0.8943]* | *17.00* | *--* | *0/5* | *0.8735 [0.8531, 0.8943]* | *17.00* | *--* | *0/5* |
+| **`dag_x_mb`** *(Anc+MB, Sink=F)* | **0.8423 [0.8217, 0.8622]** | **4.47** | **3.07** / **2.93**$^*$ | *1/5 (`dag_x` < `mb` 4/5)* | **0.8423 [0.8217, 0.8622]** | **4.47** | **6.53** / **6.40**$^*$ | *1/5* |
+| `shap_tree` | 0.8351 [0.8160, 0.8547] | 3.45 | 2.87 / 2.87$^*$ | 0/5 (`dag_x` worse 5/5) | 0.8570 [0.8364, 0.8792] | 5.00 | 2.53 / 2.53$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `rf_importance` | 0.8200 [0.7975, 0.8414] | 3.45 | 5.60 / 5.47$^*$ | 1/5 | 0.8538 [0.8319, 0.8736] | 5.00 | 4.20 / 4.13$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `correlation` | 0.8300 [0.8111, 0.8487] | 3.45 | 3.93 / 3.87$^*$ | 0/5 (`dag_x` worse 5/5) | 0.8527 [0.8320, 0.8749] | 5.00 | 3.60 / 3.53$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `lasso` | 0.8271 [0.8048, 0.8483] | 3.45 | 5.07 / 4.87$^*$ | 1/5 | 0.8504 [0.8264, 0.8742] | 5.00 | 3.87 / 3.87$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `mutual_info` | 0.8244 [0.8036, 0.8456] | 3.45 | 5.40 / 5.33$^*$ | 0/5 (`dag_x` worse 5/5) | 0.8468 [0.8226, 0.8705] | 5.00 | 5.47 / 5.40$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `perm_importance` | 0.8113 [0.7917, 0.8308] | 3.45 | 7.27 / 6.73$^*$ | 3/5 | 0.8448 [0.8209, 0.8679] | 5.00 | 6.47 / 6.47$^*$ | 0/5 (`dag_x` worse 5/5) |
+| `iamb` | 0.8222 [0.8015, 0.8428] | 3.45 | 6.13 / 5.73$^*$ | 1/5 | 0.8445 [0.8204, 0.8684] | 4.96 | 5.27 / 5.13$^*$ | 1/5 |
+| `mrmr` | 0.8076 [0.7851, 0.8304] | 3.45 | 7.73 / 7.20$^*$ | 3/5 | 0.8326 [0.8077, 0.8577] | 5.00 | 7.80 / 7.53$^*$ | 0/5 (`dag_x` worse 5/5) |
+| **`dag_x`** *(Sink=True, canonical)* | **0.8147 [0.7924, 0.8359]** | **3.45** | **7.93** / **7.07**$^\dagger$ | Ref. | **0.8147 [0.7924, 0.8359]** | **3.45** | **9.27** / **8.40**$^\dagger$ | Ref. |
+| *`dag_x_nosink` (Ablation)* | *0.7898 [0.7652, 0.8143]* | *3.10* | *--* | *0/5* | *0.7898 [0.7652, 0.8143]* | *3.10* | *--* | *0/5* |
 
-| Method | $n=1000$, c=1.0 F1 (Pa) | $n=1000$, c=1.0 Spurious | All-90 F1 (Pa) [95% CI] | All-90 Spurious [95% CI] | $p_{\text{Holm}}$ / Verdict (F1 vs DAG-X) | $p_{\text{Holm}}$ / Verdict (Spur. vs DAG-X) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`true_parents_oracle`** | **1.000 $\pm$ 0.000** | **0.000 $\pm$ 0.000** | **1.0000** [1.0000, 1.0000] | **0.0000** [0.0000, 0.0000] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| **`dag_x` (`sink=True`)** | 0.630 $\pm$ 0.096 | 1.100 $\pm$ 0.481 | 0.6810 [0.6569, 0.7044] | 0.7667 [0.6333, 0.9000] | -- | -- |
-| **`dag_x_nosink` (`sink=False`)** | 0.630 $\pm$ 0.096 | 1.100 $\pm$ 0.481 | 0.6810 [0.6569, 0.7044] | 0.7667 [0.6333, 0.9000] | 1.0000 (**Tie**) | 1.0000 (**Tie**) |
-| `dag_x_mb` (`ancestors+mb`) | 0.633 $\pm$ 0.102 | 1.100 $\pm$ 0.481 | 0.6833 [0.6593, 0.7074] | 0.7667 [0.6333, 0.9000] | 0.3146 (**Tie**) | 1.0000 (**Tie**) |
-| `all_features` | 0.335 $\pm$ 0.158 | 4.000 $\pm$ 0.000 | 0.4707 [0.4410, 0.4962] | 4.0000 [4.0000, 4.0000] | $<10^{-4}$ (**Win**) | $<10^{-4}$ (**Win**) |
-| `correlation` | 0.200 $\pm$ 0.102 | 3.800 $\pm$ 0.610 | 0.2778 [0.2333, 0.3222] | 2.8222 [2.4553, 3.1444] | $<10^{-4}$ (**Win**) | $<10^{-4}$ (**Win**) |
-| `mutual_info` | 0.150 $\pm$ 0.141 | 3.600 $\pm$ 0.675 | 0.2870 [0.2426, 0.3315] | 2.4222 [2.0778, 2.7556] | $<10^{-4}$ (**Win**) | $<10^{-4}$ (**Win**) |
-| `lasso` | 0.833 $\pm$ 0.000 | 0.000 $\pm$ 0.000 | 0.8111 [0.7963, 0.8241] | 0.1333 [0.0556, 0.2222] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
-| `rf_importance` | 0.528 $\pm$ 0.088 | 1.833 $\pm$ 0.531 | 0.5796 [0.5425, 0.6185] | 1.4111 [1.1778, 1.6556] | $<10^{-4}$ (**Win**) | $<10^{-4}$ (**Win**) |
-| `perm_importance` | 0.689 $\pm$ 0.085 | 0.867 $\pm$ 0.507 | 0.7000 [0.6704, 0.7278] | 0.7444 [0.5778, 0.9222] | 0.3811 (**Tie**) | 0.8259 (**Tie**) |
-| `shap_tree` | 0.561 $\pm$ 0.082 | 1.567 $\pm$ 0.504 | 0.6278 [0.5981, 0.6574] | 1.1778 [1.0000, 1.3556] | 0.0042 (**Win**) | $<10^{-4}$ (**Win**) |
-| `mrmr` | 0.511 $\pm$ 0.131 | 1.000 $\pm$ 0.000 | 0.5722 [0.5389, 0.6019] | 0.9444 [0.8444, 1.0556] | $<10^{-4}$ (**Win**) | 0.0153 (**Win**) |
-| `iamb` | 0.833 $\pm$ 0.000 | 0.000 $\pm$ 0.000 | 0.8315 [0.8278, 0.8333] | 0.0111 [0.0000, 0.0333] | $<10^{-4}$ (**Loss**) | $<10^{-4}$ (**Loss**) |
+Notes on independent-unit Friedman + Nemenyi tests ($k=9$ non-trivial methods excluding `all_features`):
+- With **`dag_x`** + 8 baselines ($k=9$, CD $= 5.373$ at $n=5$, CD $= 3.102$ at $n=15$):
+  - `matched_k`: $n=5$ datasets $\chi^2 = 19.040, p = 0.0147$; $n=15$ dataset$\times$model blocks $\chi^2 = 41.476, p = 1.70 \times 10^{-6}$ (`shap_tree` avg rank `2.33`, `correlation` `3.27`, ..., `mrmr` `6.87`, `dag_x` `7.07`$^\dagger$; difference vs `shap_tree` and `correlation` exceeds CD $= 3.102$).
+  - `fixed_5`: $n=5$ datasets $\chi^2 = 26.133, p = 9.97 \times 10^{-4}$; $n=15$ blocks $\chi^2 = 55.893, p = 2.96 \times 10^{-9}$ (`dag_x` avg rank `8.40`$^\dagger$; significantly behind `shap_tree`, `lasso`, `correlation`, `rf_importance`, `iamb`, `mutual_info`).
+- With **`dag_x_mb`** + 8 baselines ($k=9^*$):
+  - `matched_k` ($n=15$ blocks): $\chi^2 = 37.671, p = 8.66 \times 10^{-6}$; `dag_x_mb` ranks 2nd (`2.93`, just behind `shap_tree` `2.87`) using `4.47` features vs `3.45`.
+  - `fixed_5` ($n=15$ blocks): $\chi^2 = 41.956, p = 1.38 \times 10^{-6}$; `dag_x_mb` ranks 7th (`6.40`), behind `shap_tree` (`2.53`, gap `3.87 > CD = 3.102`, significant), while within CD of `correlation` (`3.53`), `lasso` (`3.87`), and `rf_importance` (`4.13`).
+- **Supplementary Correlated Fold-Level W/T/L ($n=750$ pairs, non-independent):** vs the 8 non-trivial baselines, `dag_x` scores **1 W / 1 T / 6 L** (`matched_k`; beats `mrmr`, ties `perm_importance`, loses to 6) and **0 W / 0 T / 8 L** (`fixed_5`); `dag_x_mb` scores **7 W / 1 T / 0 L** (`matched_k`; ties `shap_tree`, beats 7) and **1 W / 0 T / 7 L** (`fixed_5`; beats `mrmr`, loses to 7).
 
-*W/T/L vs. 9 baselines (synthetic SCM F1 and spurious rejection)*: **6 Wins** (`all_features`, `correlation`, `mutual_info`, `mrmr`, `rf_importance`, `shap_tree`), **1 Tie** (`perm_importance`), **2 Losses** (`iamb`, `lasso`); plus **Loss** vs `true_parents_oracle`.
+#### Per-Dataset Mean AUC (`matched_k` / `fixed_5`)
+- `adult`: `dag_x` `0.8446`, `dag_x_mb` `0.8419`, `shap_tree` `0.8645` / `0.8646`, `lasso` `0.8671` / `0.8673`, `all_features` `0.8905`.
+- `breast_cancer`: `dag_x` `0.9158`, `dag_x_mb` `0.9682`, `shap_tree` `0.9211` / `0.9824`, `lasso` `0.9155` / `0.9881`, `all_features` `0.9921`.
+- `german_credit`: `dag_x` `0.6916`, `dag_x_mb` `0.7273`, `shap_tree` `0.7283` / `0.7403`, `lasso` `0.7029` / `0.7181`, `all_features` `0.7682`.
+- `heart_cleveland`: `dag_x` `0.8184`, `dag_x_mb` `0.8510`, `shap_tree` `0.8525` / `0.8719`, `lasso` `0.8425` / `0.8620`, `all_features` `0.8914`.
+- `pima_diabetes`: `dag_x` `0.8032`, `dag_x_mb` `0.8233`, `shap_tree` `0.8092` / `0.8259`, `lasso` `0.8073` / `0.8167`, `all_features` `0.8252`.
 
----
-
-## 5. Additional Benchmarks (Shift, Stability, Ablations, Scalability, Case Study)
-
-- **Heart Disease 4-Site Shift (`matched_k`, $n=180$)**: `dag_x` = **0.6290** [0.6128, 0.6456] (**0W / 2T / 7L**: ties `rf_importance` 0.6295 [$p_{\text{Holm}}=0.611$] and `perm_importance` 0.6407 [$p_{\text{Holm}}=0.109$]; loses to `all_features` 0.7493, `mutual_info` 0.6708, `shap_tree` 0.6610, `correlation` 0.6553, `lasso` 0.6541, `iamb` 0.6509, `mrmr` 0.6433). Under `fixed_5`: **0W / 0T / 9L**.
-- **Real Subgroup Covariate Shift (Classification `matched_k`, $n=60$)**: `dag_x` = **0.7250** [0.6893, 0.7644] (**0W / 0T / 9L** under both `matched_k` and `fixed_5`). California Housing subgroup shift ($n=15$): **0W / 9T / 0L** ($p_{\text{Holm}} \ge 0.112$).
-- **Semi-Synthetic `diabetes_spurious_broken` ($n=30$)**: `dag_x` = **0.5348** [0.5071, 0.5683] (**0W / 9T / 0L** under both `matched_k` and `fixed_5`, $p_{\text{Holm}} \ge 0.0688$).
-- **20-Bootstrap Stability (6 datasets, $n=6$)**: `dag_x` Jaccard **0.4269** [0.3482, 0.5049] (Kuncheva **0.4074**); `dag_x_bootgraph` Jaccard **0.4393** (Kuncheva **0.4362**, **Tie** vs `dag_x`, $p_{\text{Holm}}=0.688/0.313$); `dag_x_mb` Jaccard **0.5617** (Kuncheva **0.5339**, **Tie** vs `dag_x`, $p_{\text{Holm}}=0.125/0.188$); vs 8 subset baselines (`0.520`–`0.791`): **0W / 8T / 0L** after Holm correction ($p_{\text{Holm}} \ge 0.25$ at $n=6$, though raw $p=0.0312$ for 6 of 8).
-- **Key Ablations (`results/ablations.csv`)**: `effect_estimator="regression"` achieves **0.778** SCM F1 and **0.854** Heart LogReg AUC vs `stratified` (**0.500** / **0.835**) and `ipw` (**0.500** / **0.840**). Disabling bootstrap CI cuts runtime 38% (4.26 s $\to$ 2.62 s).
-- **Scalability (`results/scalability.csv`)**: With `max_features_prefilter=15`, runtime stays 1.87 s ($p=10$) to 2.29 s ($p=200$, 7.09 MB) vs 14.71 s at $p=80$ without prefiltering.
-- **Heart Cleveland Case Study (`results/case_study_heart_report.csv`)**: With frozen config (`target_is_sink=True`, `alpha="cv"`), DAG-X selects `cp` (+0.215, CI [0.164, 0.274]), `thal` (+0.134, CI [0.109, 0.162]), and `restecg` (+0.080, CI [0.031, 0.134], adj=`{'chol'}`), while rejecting `chol` (CI [-0.0006, +0.0021] crosses zero) and flagging 9 non-identifiable variables.
+### 4B. Regression (`california_housing`, $n=10$ Seeds)
+- **LinearRegression RMSE (`n=10` seeds)**: `dag_x` (`0.8312`, `3.76` features) nominally outperforms `lasso` (`0.8873`), `mrmr` (`0.8857`), and `correlation` (`0.8839`) under `matched_k` (**0 W / 8 T / 0 L** after Holm correction; lowest raw $p$ is `lasso` $p_{\text{raw}}=0.0098, p_{\text{Holm}}=0.0781$) and beats `correlation` (`0.9241`, $p_{\text{Holm}}=0.0312$) under `fixed_5` (**1 W / 7 T / 0 L**). `dag_x_mb` (`4.96` features) gets `0.8609`.
+- **3-Model Mean RMSE (`linreg+rf+gb`, $n=10$ seeds)**: `dag_x` (`0.7567`) scores **0 W / 4 T / 4 L** under `matched_k` (losing to `rf`, `perm`, `shap`, `iamb` at $0.7137\text{--}0.7198$, $p_{\text{Holm}} \le 0.0488$) and **0 W / 1 T / 7 L** under `fixed_5` (tying `correlation`, losing to 7 at $0.6718\text{--}0.7259$). `dag_x_mb` (`0.7220`) closes most of the RF/GB gap (`0.6587` RF / `0.6465` GB vs `0.7424` / `0.6965`).
 
 ---
 
-## 6. Consolidated Wins / Ties / Losses (Paired Wilcoxon + Holm, $p_{\text{Holm}} < 0.05$, Against ALL 9 Baselines)
+## 5. Synthetic Interventional Shift Diagnosis & `ancestors+mb` Verification
 
-| Benchmark Suite | `DAG-X` W / T / L (vs 9 Baselines) | Wins Against | Ties Against | Losses Against |
-| :--- | :---: | :--- | :--- | :--- |
-| **Synthetic SCM F1 (Pa)** | **6W / 1T / 2L** | `all_features`, `correlation`, `mutual_info`, `mrmr`, `rf_importance`, `shap_tree` | `perm_importance` | `iamb`, `lasso` *(+ Oracle)* |
-| **Synthetic SCM Spurious** | **6W / 1T / 2L** | `all_features`, `correlation`, `mutual_info`, `mrmr`, `rf_importance`, `shap_tree` | `perm_importance` | `iamb`, `lasso` *(+ Oracle)* |
-| **Cal. Housing LinReg (`matched_k`)** | **4W / 3T / 2L** | `all_features`, `correlation`, `iamb`, `rf_importance` | `lasso`, `mrmr`, `mutual_info` | `perm_importance`, `shap_tree` |
-| **Synthetic Interv. Shift** | **2W / 2T / 5L** | `correlation`, `mutual_info` | `mrmr`, `perm_importance` | `all_features`, `iamb`, `lasso`, `rf_importance`, `shap_tree` *(+ Oracle)* |
-| **Cal. Housing LinReg (`fixed_5`)** | **1W / 8T / 0L** | `mrmr` | remaining 8 baselines | -- |
-| **Real Clf CV (`matched_k`)** | **1W / 1T / 7L** | `mrmr` | `perm_importance` | `all_features`, `shap_tree`, `correlation`, `lasso`, `mutual_info`, `iamb`, `rf_importance` |
-| **Real Clf CV (`fixed_5`)** | **0W / 0T / 9L** | -- | -- | all 9 baselines |
-| **Semi-Synth. Diabetes Shift** | **0W / 9T / 0L** | -- | all 9 baselines | -- |
-| **Cal. Housing Subgroup Shift** | **0W / 9T / 0L** | -- | all 9 baselines | -- |
-| **20-Bootstrap Stability** | **0W / 8T / 0L** | -- | all 8 subset baselines | -- |
-| **pgmpy BN F1 (Pa) [Sink & No-Sink]** | **0W / 1T / 8L** | -- | `all_features` | remaining 8 baselines |
-| **Heart 4-Site Shift (`matched_k`)** | **0W / 2T / 7L** | -- | `rf_importance`, `perm_importance` | remaining 7 baselines |
-| **Subgroup Clf Shift** | **0W / 0T / 9L** | -- | -- | all 9 baselines |
-| **`dag_x_mb` (`matched_k` Clf)* ** | **7W / 1T / 1L** | `correlation`, `iamb`, `lasso`, `mrmr`, `mutual_info`, `perm_importance`, `rf_importance` | `shap_tree` | `all_features` |
-| **`dag_x_mb` (`fixed_5` Clf)** | **1W / 0T / 8L** | `mrmr` | -- | remaining 8 baselines |
+In `results/distribution_shift.csv` (using `max_features_prefilter=15`), `dag_x`, `dag_x_mb`, and `dag_x_nosink` all yielded $R^2 = 0.0318$ (`[-0.0424, 0.1230]`, `5.00` features) vs `true_parents_oracle` `0.5134` (`[0.4931, 0.5332]`, `7.00` features), `iamb` `0.4285`, `lasso` `0.4119`, `all_features` `0.3803`.
 
-*\*Caveat: in `matched_k` classification CV, `dag_x_mb` selected avg. 4.47 features vs 3.45 for the 8 subset baselines.*
+To diagnose this gap, we logged feature roles (`true_parent`, `spurious_intervened` $X_{\text{spur}}$, `reverse_causal_child` $X_{\text{rev}}$, `other` noise) across all 10 seeds $\times$ 3 models in `results/synth_shift_diagnosis.csv` (running selectors without `prefilter=15` to inspect raw behavior, plus `oracle_at_5`), with paired Wilcoxon + Holm across $n=10$ independent seeds:
+
+| Method | Shifted $R^2$ [95% CI ($n=10$)] | Avg `n_sel` | `true_parent` | `spurious_intervened` | `reverse_causal_child` | `other` | $p_{\text{Holm}}$ vs `dag_x` (Verdict) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| *`true_parents_oracle` (7 parents)* | *0.5134 [0.4927, 0.5329]* | *7.0* | *7.0* | *0.0* | *0.0* | *0.0* | *0.0078 (Ref. Upper Bound)* |
+| `iamb` | **0.4285** [0.4008, 0.4555] | 5.0 | 5.0 | **0.0** | 0.0 | 0.0 | `0.0156` (**Loss** for `dag_x`) |
+| `lasso` | **0.4119** [0.3888, 0.4337] | 5.0 | 5.0 | **0.0** | 0.0 | 0.0 | `0.0156` (**Loss** for `dag_x`) |
+| *`oracle_at_5` (Best 5 true parents)* | *0.4014 [0.3764, 0.4264]* | *5.0* | *5.0* | *0.0* | *0.0* | *0.0* | *0.0078 (Ref. k=5 Upper Bound)* |
+| *`all_features` (Ref.)* | *0.3803 [0.3527, 0.4092]* | *19.0* | *7.0* | *4.0* | *3.0* | *5.0* | *0.0078 (Ref.)* |
+| `rf_importance` | 0.1149 [0.0740, 0.1557] | 5.0 | 2.1 | 2.9 | 0.0 | 0.0 | `0.5234` (**Tie**) |
+| `shap_tree` | 0.0989 [0.0270, 0.1540] | 5.0 | 2.7 | 2.3 | 0.0 | 0.0 | `0.5801` (**Tie**) |
+| `perm_importance` | 0.0685 [-0.0118, 0.1417] | 5.0 | 3.3 | 1.7 | 0.0 | 0.0 | `0.9844` (**Tie**) |
+| **`dag_x`** *(Sink=True, no prefilter)* | **0.0431 [-0.0374, 0.1264]** | **4.9** | **3.9** | **0.9** | **0.1** | **0.0** | **Reference** *(prefilter=15: `0.0318`)* |
+| **`dag_x_nosink`** *(Sink=False)* | 0.0431 [-0.0374, 0.1264] | 4.9 | 3.9 | 0.9 | 0.1 | 0.0 | Identical to `dag_x` |
+| **`dag_x_mb`** *(Ancestors+MB)* | 0.0415 [-0.0394, 0.1261] | 5.0 | 3.9 | 0.9 | 0.2 | 0.0 | `1.0000` (**Tie**) |
+| `mrmr` | 0.0331 [-0.0288, 0.0933] | 5.0 | 3.4 | 1.4 | 0.0 | 0.2 | `0.9844` (**Tie**) |
+| `correlation` | -0.1046 [-0.1676, -0.0403] | 5.0 | 0.6 | 4.0 | 0.4 | 0.0 | `0.1855` (**Tie**, $p_{\text{raw}}=0.0371$) |
+| `mutual_info` | -0.1471 [-0.2171, -0.0681] | 5.0 | 0.3 | 4.0 | 0.7 | 0.0 | `0.0820` (**Tie**, $p_{\text{raw}}=0.0137$) |
+
+**Root cause of `DAG-X`'s $R^2 = 0.032\text{--}0.043$:**
+1. **`DAG-X` selects intervened spurious features on 8/10 seeds (`0.9` on average):** In `generate_interventional_shift_pair`, latent confounder $U \sim \mathcal{N}(0, 1)$ feeds both $Y$ ($+1.5\, U$) and four collinear proxies $X_{\text{spur},i} = 1.8\, U + \mathcal{N}(0, 0.3^2)$. Because $U$ is unobserved (**causal sufficiency is violated**), observed parents cannot block the latent $X_{\text{spur}} \leftarrow U \rightarrow Y$ path; PC retains an edge from one `X_spur` proxy to $Y$ (`1` spurious feature in 7 seeds, `2` in Seed 7, `0` in Seeds 3 & 5), orients it into $Y$, and the regression estimator assigns it a large positive effect. When test-time $do(X_{\text{spur}})$ replaces `X_spur` with independent noise, the trained downstream weights on `X_spur` inject pure prediction noise, dropping $R^2$ from `0.4014` (`oracle_at_5`) to `0.0431` (`0.0318` with `prefilter=15`). Meanwhile, `iamb` and `lasso` select `5.0` true parents and `0.0` `X_spur` features on all 10 seeds (`0.4285` and `0.4119`).
+2. **`mode="ancestors+mb"` is properly wired, but capped by `top_k=5`:** In `cfss/selector.py:295-305`, Markov-blanket expansion only runs when `remaining_slots = max(0, top_k - len(selected_list)) > 0`. In `distribution_shift.csv`, `len(ancestors) == 5` on all 10 seeds, leaving 0 slots. In `synth_shift_diagnosis.csv`, 9/10 seeds still hit `5` ancestors; only on Seed 7 (`dag_x` selected 4 features, $R^2=-0.0713$) did `dag_x_mb` add slot 5 (`1` `reverse_causal_child`, $R^2=-0.1047$, shifting the 10-seed mean to `0.0415`). By contrast, on real classification CV where `dag_x` averages `3.45` features, `dag_x_mb` expands to `4.47`.
+
+---
+
+## 6. Real & Semi-Synthetic Distribution Shift + Heart Disease ICP Baseline
+
+- **Heart Disease 4-Site Shift (`heart_site_shift`, 12 directed pairs)**:
+  - Under `matched_k` (`dag_x` avg `2.13` features): `dag_x` `0.6290` `[0.5741, 0.6826]` scores **0 W / 7 T / 1 L** vs the 8 non-trivial baselines (losing to `mutual_info` `0.6708`, $p_{\text{Holm}}=0.0312$; other baselines `0.6295–0.6610`). `dag_x_mb` (`3.90` features) reaches `0.7331` `[0.6915, 0.7712]` (**2 W / 6 T / 0 L** against `2.13`-feature baselines).
+  - Under `fixed_5`: `dag_x` (`0.6290`) scores **0 W / 0 T / 8 L** against the 8 baselines (`0.6879–0.7478`, $p_{\text{Holm}} \le 0.0210$), while `dag_x_mb` (`0.7331`) ties all 8 (**0 W / 8 T / 0 L**, `all_features` `0.7493`).
+- **Invariant Causal Prediction (`ICP`) Baseline on Heart Sites (`results/heart_icp_loso.csv`)**:
+  - Sanity check on a multi-environment synthetic SCM passes (`selected=['X1', 'X2']`, exact true parents, `max_p = 1.0`).
+  - Pooled across all 4 Heart sites (`9` variance-screened features, $\alpha = 0.05$ and $0.01$): ICP selects **`[]`** (`0/512` subsets accepted, `max_p = 8.17e-6`).
+  - **Leave-One-Site-Out (LOSO)** training on 3 sites and testing on the held-out 4th:
+    - `cleveland` test: ICP `[]` (`0` accepted, `max_p=5.74e-6`) mean AUC `0.500` vs `dag_x` `0.793`, `iamb` `0.841`, `lasso` `0.841`, `shap_tree` `0.831`.
+    - `hungarian` test: ICP `[]` (`0` accepted, `max_p=1.13e-5`) mean AUC `0.500` vs `dag_x` `0.794`, `iamb` `0.742`, `lasso` `0.799`, `shap_tree` `0.799`.
+    - `switzerland` test: ICP `['age']` (`41` accepted, `max_p=0.9977`) mean AUC `0.550` vs `dag_x` `0.565`, `iamb` `0.701`, `lasso` `0.617`, `shap_tree` `0.709`.
+    - `va` test: ICP `[]` (`0` accepted, `max_p=2.32e-4`) mean AUC `0.500` vs `dag_x` `0.707`, `iamb` `0.692`, `lasso` `0.687`, `shap_tree` `0.697`.
+    - **Overall LOSO mean AUC**: `icp` **`0.513`** (`0.25` features) vs `dag_x` **`0.715`** (`4.75` features), `lasso` `0.736`, `iamb` `0.744`, `shap_tree` `0.759`. Cross-hospital heterogeneity (missingness/encoding/base-rate shift across 3 training environments) violates strict linear residual invariance across all subsets, causing ICP to abstain on 3/4 splits.
+- **Semi-Synthetic Spurious-Injection Diabetes Shift (`n=10` seeds)**: `dag_x` gets `0.5348` (`2.9` features) vs `0.5006–0.5091` (`matched_k`) and `0.5040–0.5201` (`fixed_5`), `dag_x_mb` `0.5099` (`3.9` features); all pairwise comparisons vs 8 baselines are **Ties** ($p_{\text{Holm}} \ge 0.625$).
+- **Covariate Subgroup Shift**: On $n=4$ classification datasets, `dag_x` (`0.7250`) is better than `perm_importance` (`0.7718`) on 2/4 datasets, 1/4 vs 6 baselines, 0/4 vs `shap_tree` (`0.7912`; `all_features` `0.8063`); `dag_x_mb` reaches `0.7659` (`4.65` features). On California Housing subgroup regression, `dag_x` gets RMSE `1.7181` vs `dag_x_mb` `1.5668`, `shap_tree` `1.3825` (`matched_k`), `all_features` `1.3558`.
+
+---
+
+## 7. Stability, Ablations & Scalability
+
+- **Bootstrap Selection Stability (20 resamples $\times$ 6 real datasets, `results/stability.csv`)**:
+  `correlation` `0.7912` (Kuncheva `0.7938`, `5.00` sel), `mutual_info` `0.7821` (`0.7841`, `5.00`), `shap_tree` `0.7726` (`0.7620`, `5.00`), `rf_importance` `0.7603` (`0.7337`, `5.00`), `perm_importance` `0.5964` (`0.5391`, `5.00`), `lasso` `0.5919` (`0.5160`, `5.00`), `iamb` `0.5891` (`0.5362`, `4.98`), `dag_x_mb` `0.5617` (`0.5339`, `4.59`), `mrmr` `0.5196` (`0.4240`, `5.00`), `dag_x_bootgraph` `0.4393` (`0.4362`, `3.31`), `dag_x` `0.4269` (`0.4074`, `3.58`). Exact $n=6$ dataset counts: `dag_x_bootgraph` beats `dag_x` on 3/6 datasets (worse 3/6); `dag_x_mb` beats `dag_x` on 5/6 datasets (worse 1/6).
+- **Ablations (`results/ablations.csv`)**:
+  - `alpha`: $0.005 / 0.01$ reach synthetic $F_1=0.8333$ (`Heart AUC = 0.8631 / 0.8608`, `3.46–4.49 s`), `0.05` gets $0.7778$ (`0.8539`, `4.28 s`), `cv` gets $0.6667$ (`0.8575`, `32.68 s`).
+  - `effect_estimator`: `regression` (`F1=0.7778`, `Heart AUC=0.8539`, `4.26 s`) vs `ipw` (`0.5000`, `0.8400`) and `stratified` (`0.5000`, `0.8354`).
+  - `top_k`: `2 -> 4 -> 6 -> 8` raises synthetic $F_1$ from `0.4444 -> 0.6667 -> 0.8718 -> 0.8444` (Heart AUC `0.7685 -> 0.8481 -> 0.8558 -> 0.8552`).
+- **Scalability (`results/scalability.csv`)**: Prefilter (`max_features_prefilter=15`) caps runtime at **`1.82–2.29 s`** up to $p = 200$ features (`7.09 MB`), vs `14.55 s` at $p = 80$ without prefilter. Across $n = 200 \dots 10{,}000$ samples ($p=19$), runtime scales `3.45 s -> 40.92 s` (`0.94 MB -> 45.74 MB`).
+
+---
+
+## 8. Cleveland Heart Disease Case Study (Report Format Illustration Only)
+
+`results/case_study_heart_report.csv` illustrates `CausalFeatureSelector.get_report()` on Cleveland Heart Disease (`n=303`, `p=13`):
+- **Selected (`selected=True`, `identifiable=True`, `regression`, `p=0.0`)**:
+  - `cp`: effect `+0.215`, 95% CI `[+0.164, +0.274]`, adjustment set `∅`
+  - `thal`: effect `+0.134`, 95% CI `[+0.109, +0.162]`, adjustment set `∅`
+  - `restecg`: effect `+0.080`, 95% CI `[+0.031, +0.134]`, adjustment set `{'chol'}`
+- **Rejected (`identifiable=True`, not significant)**: `chol` (effect `+0.0008`, 95% CI `[-0.0006, +0.0021]`, $p=0.23$).
+- **Not identifiable / no path found (`identifiable=False`)**: `age`, `sex`, `trestbps`, `fbs`, `thalach`, `exang`, `oldpeak`, `slope`, `ca`.
+
+> **Methodological Caveat:** This case study is presented **solely as an illustration of `DAG-X`'s structured explanation output**, not as causal discovery of heart disease etiology. Clinically, chest pain type (`cp`), thalassemia stress-test defect (`thal`), and resting ECG (`restecg`) are **diagnostic findings or symptoms correlated with underlying coronary pathology rather than established upstream causes**, and their `X -> Y` orientation reflects the `target_is_sink=True` constraint imposed on observational cross-sectional data rather than proof of biological causation.
