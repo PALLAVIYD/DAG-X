@@ -1,25 +1,25 @@
 \begin{table*}[t]
 \centering
-\caption{Downstream classification ROC-AUC across 5 real datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models). 95\% bootstrap CIs are computed over the 50 dataset--seed means. Friedman ranks (lower is better; $k=9$ non-trivial methods excluding \emph{All Features}) are computed over $n=15$ independent dataset $\times$ model blocks (CD $= \NemenyiCDFifteen$). Note that in \texttt{matched\_k}, baselines match \texttt{dag\_x}'s fold-wise $k$ (mean $\ClfMatchedDagxNsel$), whereas \texttt{dag\_x\_mb} selects $\ClfMatchedMbNsel$ features.}
+\caption{Downstream classification ROC-AUC across 5 real datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models). 95\% bootstrap CIs are computed over the 50 dataset--seed means. Primary Friedman ranks (lower is better; $k=9$ non-trivial methods excluding \emph{All Features}) are computed at the independent dataset level ($n=5$, CD $= \NemenyiCDFive$). Note that in \texttt{matched\_k}, baselines match \texttt{dag\_x}'s fold-wise $k$ (mean $\ClfMatchedDagxNsel$), whereas \texttt{dag\_x\_mb} selects $\ClfMatchedMbNsel$ features.}
 \label{tab:real_cv_clf}
 \scriptsize
 \begin{tabular}{lcccccccc}
 \toprule
  & \multicolumn{4}{c}{Matched-$k$ Protocol} & \multicolumn{4}{c}{Fixed-$k=5$ Protocol} \\
 \cmidrule(lr){2-5} \cmidrule(lr){6-9}
-Method & AUC [95\% CI] & Avg.\ $k$ & Rank & DAG-X $>$ Base & AUC [95\% CI] & Avg.\ $k$ & Rank & DAG-X $>$ Base \\
+Method & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base \\
 \midrule
 \emph{All Features (Ref.)} & 0.8735 [0.8531, 0.8943] & 17.00 & -- & 0/5 & 0.8735 [0.8531, 0.8943] & 17.00 & -- & 0/5 \\
-\textbf{DAG-X (Anc+MB, No-Sink)} & 0.8423 [0.8212, 0.8630] & 4.47 & 2.93$^*$ & 1/5 & 0.8423 [0.8212, 0.8630] & 4.47 & 6.40$^*$ & 1/5 \\
-SHAP (Tree) & 0.8351 [0.8157, 0.8543] & 3.45 & 2.33 & 0/5 & 0.8570 [0.8356, 0.8783] & 5.00 & 2.53 & 0/5 \\
-RF Importance & 0.8200 [0.7982, 0.8410] & 3.45 & 4.80 & 1/5 & 0.8538 [0.8333, 0.8740] & 5.00 & 4.07 & 0/5 \\
-Correlation & 0.8300 [0.8113, 0.8487] & 3.45 & 3.27 & 0/5 & 0.8527 [0.8315, 0.8740] & 5.00 & 3.60 & 0/5 \\
-LASSO & 0.8271 [0.8058, 0.8481] & 3.45 & 4.33 & 1/5 & 0.8504 [0.8264, 0.8741] & 5.00 & 3.53 & 0/5 \\
-Mutual Info & 0.8244 [0.8035, 0.8448] & 3.45 & 4.60 & 0/5 & 0.8468 [0.8231, 0.8695] & 5.00 & 5.00 & 0/5 \\
-Permutation Imp. & 0.8113 [0.7916, 0.8301] & 3.45 & 6.47 & 3/5 & 0.8448 [0.8220, 0.8675] & 5.00 & 5.87 & 0/5 \\
-IAMB (MB) & 0.8222 [0.8016, 0.8424] & 3.45 & 5.27 & 1/5 & 0.8445 [0.8209, 0.8675] & 4.96 & 4.87 & 1/5 \\
-mRMR & 0.8076 [0.7859, 0.8294] & 3.45 & 6.87 & 3/5 & 0.8326 [0.8075, 0.8567] & 5.00 & 7.13 & 0/5 \\
-\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.8147 [0.7932, 0.8364] & 3.45 & 7.07 & Ref. & 0.8147 [0.7932, 0.8364] & 3.45 & 8.40 & Ref. \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.8423 [0.8212, 0.8630] & 4.47 & 3.20$^*$ & 1/5 & 0.8423 [0.8212, 0.8630] & 4.47 & 6.40$^*$ & 1/5 \\
+SHAP (Tree) & 0.8351 [0.8157, 0.8543] & 3.45 & 2.00 & 0/5 & 0.8570 [0.8356, 0.8783] & 5.00 & 2.40 & 0/5 \\
+RF Importance & 0.8200 [0.7982, 0.8410] & 3.45 & 4.60 & 1/5 & 0.8538 [0.8333, 0.8740] & 5.00 & 3.80 & 0/5 \\
+Correlation & 0.8300 [0.8113, 0.8487] & 3.45 & 3.20 & 0/5 & 0.8527 [0.8315, 0.8740] & 5.00 & 3.00 & 0/5 \\
+LASSO & 0.8271 [0.8058, 0.8481] & 3.45 & 4.40 & 1/5 & 0.8504 [0.8264, 0.8741] & 5.00 & 3.00 & 0/5 \\
+Mutual Info & 0.8244 [0.8035, 0.8448] & 3.45 & 4.00 & 0/5 & 0.8468 [0.8231, 0.8695] & 5.00 & 4.60 & 0/5 \\
+Permutation Imp. & 0.8113 [0.7916, 0.8301] & 3.45 & 6.40 & 3/5 & 0.8448 [0.8220, 0.8675] & 5.00 & 5.80 & 0/5 \\
+IAMB (MB) & 0.8222 [0.8016, 0.8424] & 3.45 & 5.40 & 1/5 & 0.8445 [0.8209, 0.8675] & 4.96 & 6.00 & 1/5 \\
+mRMR & 0.8076 [0.7859, 0.8294] & 3.45 & 7.80 & 3/5 & 0.8326 [0.8075, 0.8567] & 5.00 & 7.60 & 0/5 \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.8147 [0.7932, 0.8364] & 3.45 & 7.20 & Ref. & 0.8147 [0.7932, 0.8364] & 3.45 & 8.80 & Ref. \\
 DAG-X (No-Sink, CV-$\alpha$) & 0.7898 [0.7655, 0.8146] & 3.10 & -- & 4/5 & 0.7898 [0.7655, 0.8146] & 3.10 & -- & 4/5 \\
 \bottomrule
 \end{tabular}

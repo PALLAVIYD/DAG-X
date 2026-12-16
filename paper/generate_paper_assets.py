@@ -34,7 +34,7 @@ METHOD_TEX = {
     "dag_x_mb": r"\textbf{DAG-X (Anc+MB, No-Sink)}",
     "dag_x_bootgraph": r"DAG-X (BootGraph)",
     "true_parents_oracle": r"\emph{True-Parents Oracle}",
-    "oracle_at_5": r"\emph{Oracle@5 (True Parents)}",
+    "oracle_at_5": r"\emph{Oracle@5 (5 True Parents)}",
     "all_features": r"\emph{All Features (Ref.)}",
     "correlation": "Correlation",
     "mutual_info": "Mutual Info",
@@ -102,6 +102,9 @@ def main() -> None:
     add_macro("PgmpyDagxNosinkFOne", f"{pg_g.loc['dag_x_nosink', 'f1_parents']:.3f}")
     add_macro("PgmpyDagxMbFOne", f"{pg_g.loc['dag_x_mb', 'f1_parents']:.3f}")
     add_macro("PgmpyIambFOne", f"{pg_g.loc['iamb', 'f1_parents']:.3f}")
+    add_macro("PgmpyShapFOne", f"{pg_g.loc['shap_tree', 'f1_parents']:.3f}")
+    add_macro("PgmpyShapRuntime", f"{pg_g.loc['shap_tree', 'runtime_sec']:.2f}")
+    add_macro("PgmpyLassoFOne", f"{pg_g.loc['lasso', 'f1_parents']:.3f}")
     add_macro("PgmpyDagxRuntime", f"{pg_g.loc['dag_x', 'runtime_sec']:.2f}")
     add_macro("PgmpyIambRuntime", f"{pg_g.loc['iamb', 'runtime_sec']:.2f}")
     add_macro("PgmpyLassoRuntime", f"{pg_g.loc['lasso', 'runtime_sec']:.2f}")
@@ -138,6 +141,9 @@ def main() -> None:
     add_macro("SynthLassoFOne", f"{sy_g.loc['lasso', 'f1_parents']:.3f}")
     add_macro("SynthDagxSpur", f"{sy_g.loc['dag_x', 'spurious_selected']:.2f}")
     add_macro("SynthCorrSpur", f"{sy_g.loc['correlation', 'spurious_selected']:.2f}")
+    add_macro("SynthMaxHolmWinP", f"{max(sy_stats[b]['p_holm'] for b in NONTRIVIAL_BASELINES if sy_stats[b]['verdict'] == 'Win'):.4f}")
+    add_macro("SynthIambHolmP", f"{sy_stats['iamb']['p_holm']:.4f}")
+    add_macro("SynthLassoHolmP", f"{sy_stats['lasso']['p_holm']:.4f}")
 
     lines = [
         r"\begin{table}[t]",
@@ -174,23 +180,29 @@ def main() -> None:
         ds_seed = c.groupby(["dataset", "seed", "method"])["auc"].mean().unstack()
         dm = c.groupby(["dataset", "method"])["auc"].mean().unstack()
         nsel = c.groupby("method")["n_selected"].mean()
-        # Friedman n=15 blocks (k=9 with dag_x + 8 baselines)
+        # Friedman n=5 datasets (PRIMARY independent-unit test, k=9 with dag_x + 8 baselines)
         cols_dx = ["dag_x"] + NONTRIVIAL_BASELINES
+        rk5_dx = np.mean([rankdata(-dm[cols_dx].iloc[i].values) for i in range(len(dm))], axis=0)
+        chi5_dx, p5_dx = friedmanchisquare(*[dm[m].values for m in cols_dx])
+        cols_mb = ["dag_x_mb"] + NONTRIVIAL_BASELINES
+        rk5_mb = np.mean([rankdata(-dm[cols_mb].iloc[i].values) for i in range(len(dm))], axis=0)
+        chi5_mb, p5_mb = friedmanchisquare(*[dm[m].values for m in cols_mb])
+
+        # Friedman n=15 blocks (non-independent across 3 models sharing 5 datasets)
         b15_dx = c[c["method"].isin(cols_dx)].groupby(["dataset", "model", "method"])["auc"].mean().unstack()
         rk15_dx = np.mean([rankdata(-b15_dx[cols_dx].iloc[i].values) for i in range(len(b15_dx))], axis=0)
         chi_dx, p_dx = friedmanchisquare(*[b15_dx[m].values for m in cols_dx])
-        # Friedman n=15 blocks (k=9 with dag_x_mb + 8 baselines)
-        cols_mb = ["dag_x_mb"] + NONTRIVIAL_BASELINES
         b15_mb = c[c["method"].isin(cols_mb)].groupby(["dataset", "model", "method"])["auc"].mean().unstack()
         rk15_mb = np.mean([rankdata(-b15_mb[cols_mb].iloc[i].values) for i in range(len(b15_mb))], axis=0)
         chi_mb, p_mb = friedmanchisquare(*[b15_mb[m].values for m in cols_mb])
-        # Friedman n=5 datasets (k=9 with dag_x)
-        chi5_dx, p5_dx = friedmanchisquare(*[dm[m].values for m in cols_dx])
 
         friedman_info[kp] = {
+            "ranks5_dx": dict(zip(cols_dx, rk5_dx)),
+            "ranks5_mb": dict(zip(cols_mb, rk5_mb)),
+            "chi5_dx": chi5_dx, "p5_dx": p5_dx,
+            "chi5_mb": chi5_mb, "p5_mb": p5_mb,
             "ranks_dx": dict(zip(cols_dx, rk15_dx)),
             "chi15_dx": chi_dx, "p15_dx": p_dx,
-            "chi5_dx": chi5_dx, "p5_dx": p5_dx,
             "ranks_mb": dict(zip(cols_mb, rk15_mb)),
             "chi15_mb": chi_mb, "p15_mb": p_mb,
         }
@@ -208,15 +220,25 @@ def main() -> None:
     add_macro("ClfMatchedMbNsel", f"{clf_tables['matched_k']['dag_x_mb']['nsel']:.2f}")
     add_macro("ClfMatchedShapAuc", f"{clf_tables['matched_k']['shap_tree']['mu']:.4f}")
     add_macro("ClfFixedShapAuc", f"{clf_tables['fixed_5']['shap_tree']['mu']:.4f}")
+    add_macro("ClfMatchedCorrAuc", f"{clf_tables['matched_k']['correlation']['mu']:.4f}")
     add_macro("ClfAllFeatAuc", f"{clf_tables['matched_k']['all_features']['mu']:.4f}")
-    add_macro("ClfMatchedFriedmanChi", f"{friedman_info['matched_k']['chi15_dx']:.2f}")
-    add_macro("ClfFixedFriedmanChi", f"{friedman_info['fixed_5']['chi15_dx']:.2f}")
-    add_macro("ClfMatchedDagxRank", f"{friedman_info['matched_k']['ranks_dx']['dag_x']:.2f}")
-    add_macro("ClfFixedDagxRank", f"{friedman_info['fixed_5']['ranks_dx']['dag_x']:.2f}")
-    add_macro("ClfMatchedShapRank", f"{friedman_info['matched_k']['ranks_dx']['shap_tree']:.2f}")
-    add_macro("ClfFixedShapRank", f"{friedman_info['fixed_5']['ranks_dx']['shap_tree']:.2f}")
-    add_macro("ClfMatchedMbRank", f"{friedman_info['matched_k']['ranks_mb']['dag_x_mb']:.2f}")
-    add_macro("ClfFixedMbRank", f"{friedman_info['fixed_5']['ranks_mb']['dag_x_mb']:.2f}")
+    add_macro("ClfMatchedFriedmanChiFive", f"{friedman_info['matched_k']['chi5_dx']:.2f}")
+    add_macro("ClfMatchedFriedmanPFive", f"{friedman_info['matched_k']['p5_dx']:.4f}")
+    add_macro("ClfFixedFriedmanChiFive", f"{friedman_info['fixed_5']['chi5_dx']:.2f}")
+    add_macro("ClfFixedFriedmanPFive", f"{friedman_info['fixed_5']['p5_dx']:.4f}")
+    add_macro("ClfMatchedDagxRankFive", f"{friedman_info['matched_k']['ranks5_dx']['dag_x']:.2f}")
+    add_macro("ClfFixedDagxRankFive", f"{friedman_info['fixed_5']['ranks5_dx']['dag_x']:.2f}")
+    add_macro("ClfMatchedShapRankFive", f"{friedman_info['matched_k']['ranks5_dx']['shap_tree']:.2f}")
+    add_macro("ClfFixedShapRankFive", f"{friedman_info['fixed_5']['ranks5_dx']['shap_tree']:.2f}")
+    add_macro("ClfMatchedCorrRankFive", f"{friedman_info['matched_k']['ranks5_dx']['correlation']:.2f}")
+    add_macro("ClfMatchedMbRankFive", f"{friedman_info['matched_k']['ranks5_mb']['dag_x_mb']:.2f}")
+    add_macro("ClfFixedMbRankFive", f"{friedman_info['fixed_5']['ranks5_mb']['dag_x_mb']:.2f}")
+    add_macro("ClfMatchedFriedmanChiFifteen", f"{friedman_info['matched_k']['chi15_dx']:.2f}")
+    add_macro("ClfMatchedFriedmanPFifteen", f"{friedman_info['matched_k']['p15_dx']:.2e}")
+    add_macro("ClfFixedFriedmanChiFifteen", f"{friedman_info['fixed_5']['chi15_dx']:.2f}")
+    add_macro("ClfFixedFriedmanPFifteen", f"{friedman_info['fixed_5']['p15_dx']:.2e}")
+    add_macro("ClfMatchedDagxRankFifteen", f"{friedman_info['matched_k']['ranks_dx']['dag_x']:.2f}")
+    add_macro("ClfFixedDagxRankFifteen", f"{friedman_info['fixed_5']['ranks_dx']['dag_x']:.2f}")
     q9 = studentized_range.ppf(0.95, 9, np.inf) / np.sqrt(2)
     add_macro("NemenyiCDFifteen", f"{q9 * np.sqrt(9 * 10 / (6.0 * 15)):.3f}")
     add_macro("NemenyiCDFive", f"{q9 * np.sqrt(9 * 10 / (6.0 * 5)):.3f}")
@@ -228,21 +250,21 @@ def main() -> None:
     lines = [
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Downstream classification ROC-AUC across 5 real datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models). 95\% bootstrap CIs are computed over the 50 dataset--seed means. Friedman ranks (lower is better; $k=9$ non-trivial methods excluding \emph{All Features}) are computed over $n=15$ independent dataset $\times$ model blocks (CD $= \NemenyiCDFifteen$). Note that in \texttt{matched\_k}, baselines match \texttt{dag\_x}'s fold-wise $k$ (mean $\ClfMatchedDagxNsel$), whereas \texttt{dag\_x\_mb} selects $\ClfMatchedMbNsel$ features.}",
+        r"\caption{Downstream classification ROC-AUC across 5 real datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models). 95\% bootstrap CIs are computed over the 50 dataset--seed means. Primary Friedman ranks (lower is better; $k=9$ non-trivial methods excluding \emph{All Features}) are computed at the independent dataset level ($n=5$, CD $= \NemenyiCDFive$). Note that in \texttt{matched\_k}, baselines match \texttt{dag\_x}'s fold-wise $k$ (mean $\ClfMatchedDagxNsel$), whereas \texttt{dag\_x\_mb} selects $\ClfMatchedMbNsel$ features.}",
         r"\label{tab:real_cv_clf}",
         r"\scriptsize",
         r"\begin{tabular}{lcccccccc}",
         r"\toprule",
         r" & \multicolumn{4}{c}{Matched-$k$ Protocol} & \multicolumn{4}{c}{Fixed-$k=5$ Protocol} \\",
         r"\cmidrule(lr){2-5} \cmidrule(lr){6-9}",
-        r"Method & AUC [95\% CI] & Avg.\ $k$ & Rank & DAG-X $>$ Base & AUC [95\% CI] & Avg.\ $k$ & Rank & DAG-X $>$ Base \\",
+        r"Method & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base \\",
         r"\midrule",
     ]
     for m in order_clf:
         r_m = clf_tables["matched_k"][m]
         r_f = clf_tables["fixed_5"][m]
-        rk_m = f"{friedman_info['matched_k']['ranks_dx'][m]:.2f}" if m in friedman_info['matched_k']['ranks_dx'] else (f"{friedman_info['matched_k']['ranks_mb'][m]:.2f}$^*$" if m == "dag_x_mb" else "--")
-        rk_f = f"{friedman_info['fixed_5']['ranks_dx'][m]:.2f}" if m in friedman_info['fixed_5']['ranks_dx'] else (f"{friedman_info['fixed_5']['ranks_mb'][m]:.2f}$^*$" if m == "dag_x_mb" else "--")
+        rk_m = f"{friedman_info['matched_k']['ranks5_dx'][m]:.2f}" if m in friedman_info['matched_k']['ranks5_dx'] else (f"{friedman_info['matched_k']['ranks5_mb'][m]:.2f}$^*$" if m == "dag_x_mb" else "--")
+        rk_f = f"{friedman_info['fixed_5']['ranks5_dx'][m]:.2f}" if m in friedman_info['fixed_5']['ranks5_dx'] else (f"{friedman_info['fixed_5']['ranks5_mb'][m]:.2f}$^*$" if m == "dag_x_mb" else "--")
         b_m = f"{r_m['better_ds']}/5" if r_m["better_ds"] >= 0 else "Ref."
         b_f = f"{r_f['better_ds']}/5" if r_f["better_ds"] >= 0 else "Ref."
         lines.append(
@@ -307,6 +329,10 @@ def main() -> None:
     add_macro("SynthDiagDagxTP", f"{diag_roles.loc['dag_x', 'true_parent']:.1f}")
     add_macro("SynthDiagDagxSpur", f"{diag_roles.loc['dag_x', 'spurious_intervened']:.1f}")
     add_macro("SynthDiagDagxRev", f"{diag_roles.loc['dag_x', 'reverse_causal_child']:.1f}")
+    add_macro("SynthDiagIambHolmP", f"{diag_st['iamb']['p_holm']:.4f}")
+    add_macro("SynthDiagMinTieHolmP", f"{min(diag_st[b]['p_holm'] for b in NONTRIVIAL_BASELINES if diag_st[b]['verdict'] == 'Tie'):.4f}")
+    n_seeds_spur = int((diag[diag["method"] == "dag_x"].groupby("seed")["spurious_intervened"].mean() >= 1.0).sum())
+    add_macro("SynthDiagDagxSeedsWithSpur", str(n_seeds_spur))
 
     order_diag = diag_piv.mean().sort_values(ascending=False).index.tolist()
     lines = [
@@ -342,6 +368,14 @@ def main() -> None:
     add_macro("HeartShiftDagxAuc", f"{hs_m['dag_x'].mean():.4f}")
     add_macro("HeartShiftDagxMbAuc", f"{hs_m['dag_x_mb'].mean():.4f}")
     add_macro("HeartShiftMiMatchedAuc", f"{hs_m['mutual_info'].mean():.4f}")
+    add_macro("HeartShiftMatchedMiHolmP", f"{hs_st_m['mutual_info']['p_holm']:.4f}")
+    add_macro("HeartShiftMatchedDagxK", f"{hs_nsel_m['dag_x']:.2f}")
+    add_macro("HeartShiftMatchedMbK", f"{hs_nsel_m['dag_x_mb']:.2f}")
+    # Semi-synthetic diabetes min Holm p
+    semi = ds[ds["shift_type"] == "semi_synthetic"]
+    semi_m = semi[semi["k_protocol"] == "matched_k"].groupby(["seed", "method"])["auc"].mean().unstack()
+    semi_st_m = wilcoxon_holm_vs_ref(semi_m, "dag_x", NONTRIVIAL_BASELINES, higher_is_better=True)
+    add_macro("SemiSynthMinHolmP", f"{min(semi_st_m[b]['p_holm'] for b in NONTRIVIAL_BASELINES):.3f}")
 
     icp = pd.read_csv(RESULTS_DIR / "heart_icp_loso.csv")
     icp_site = icp.groupby(["test_site", "method"])["auc"].mean().unstack()
@@ -396,6 +430,10 @@ def main() -> None:
     add_macro("AblAlphaPointZeroFiveFOne", f"{ab_g.loc[('alpha', '0.05'), 'f1_parents']:.4f}")
     add_macro("AblAlphaCvFOne", f"{ab_g.loc[('alpha', 'cv'), 'f1_parents']:.4f}")
     add_macro("AblAlphaCvTime", f"{ab_g.loc[('alpha', 'cv'), 'runtime_sec']:.2f}")
+    add_macro("AblAlphaPointZeroFiveTime", f"{ab_g.loc[('alpha', '0.05'), 'runtime_sec']:.2f}")
+    add_macro("AblEstRegFOne", f"{ab_g.loc[('effect_estimator', 'regression'), 'f1_parents']:.4f}")
+    add_macro("AblEstIpwFOne", f"{ab_g.loc[('effect_estimator', 'ipw'), 'f1_parents']:.4f}")
+    add_macro("AblEstStratFOne", f"{ab_g.loc[('effect_estimator', 'stratified'), 'f1_parents']:.4f}")
 
     lines = [
         r"\begin{table}[t]",
@@ -470,14 +508,14 @@ def main() -> None:
     write_tex(PAPER_DIR / "macros_numbers.tex", "\n".join(macros) + "\n")
 
     # 10. PHASE 2D FIGURES
-    # Figure A: Critical Difference diagram (n=15 blocks, k=9 non-trivial methods)
+    # Figure A: Critical Difference diagram (PRIMARY n=5 independent datasets, k=9 non-trivial methods)
     fig, axes = plt.subplots(2, 1, figsize=(8.5, 5.2), dpi=300)
-    cd = q9 * np.sqrt(9 * 10 / (6.0 * 15))
+    cd = q9 * np.sqrt(9 * 10 / (6.0 * 5))
     for ax, kp, title in [
-        (axes[0], "matched_k", f"Matched-k Protocol (n=15 blocks, k=9 methods, CD={cd:.2f})"),
-        (axes[1], "fixed_5", f"Fixed-k=5 Protocol (n=15 blocks, k=9 methods, CD={cd:.2f})"),
+        (axes[0], "matched_k", f"Matched-k Protocol (n=5 independent datasets, k=9 methods, CD={cd:.2f})"),
+        (axes[1], "fixed_5", f"Fixed-k=5 Protocol (n=5 independent datasets, k=9 methods, CD={cd:.2f})"),
     ]:
-        ranks = friedman_info[kp]["ranks_dx"]
+        ranks = friedman_info[kp]["ranks5_dx"]
         sorted_r = sorted(ranks.items(), key=lambda x: x[1])
         ax.set_xlim(0.5, 9.5)
         ax.set_ylim(0, 1.0)

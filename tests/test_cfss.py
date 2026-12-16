@@ -676,6 +676,31 @@ class TestPhase1Hardening:
         ).fit(X, y)
         assert sel_cv.selected_alpha_ in (0.01, 0.05, 0.1, 0.2)
 
+    def test_scale_invariance_column_scaling(self):
+        """Multiplying individual feature columns by 1000 should leave selected_features_ unchanged."""
+        rng = np.random.RandomState(42)
+        n = 400
+        X1 = rng.normal(0, 1, n)
+        X2 = rng.normal(0, 1, n)
+        X3 = rng.normal(0, 1, n)
+        y = pd.Series(2.0 * X1 + 1.0 * X2 + 0.5 * X3 + rng.normal(0, 0.3, n), name="Y")
+        X = pd.DataFrame({"X1": X1, "X2": X2, "X3": X3})
+
+        base_sel = CausalFeatureSelector(
+            n_bootstrap=30, top_k=2, effect_estimator="regression", random_state=42
+        ).fit(X, y)
+
+        for col in X.columns:
+            X_scaled = X.copy()
+            X_scaled[col] = X_scaled[col] * 1000.0
+            scaled_sel = CausalFeatureSelector(
+                n_bootstrap=30, top_k=2, effect_estimator="regression", random_state=42
+            ).fit(X_scaled, y)
+            assert scaled_sel.selected_features_ == base_sel.selected_features_, (
+                f"Scaling {col} by 1000 changed selected_features_ from "
+                f"{base_sel.selected_features_} to {scaled_sel.selected_features_}"
+            )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
