@@ -65,17 +65,56 @@ def _run_one_pgmpy(bn_name: str, n_samples: int, seed: int, cfg: Dict) -> List[D
     task_type = "classification" if y.nunique() <= 10 else "regression"
 
     rows = []
-    for method in ALL_METHODS:
+    n_boot = min(100, cfg["n_bootstrap"])
+    # Frozen main configuration (target_is_sink=True) + target_is_sink=False + hybrid ancestors+mb
+    dagx_configs = [
+        ("dag_x", {"alpha": "cv", "target_is_sink": True, "mode": "ancestors"}),
+        ("dag_x_nosink", {"alpha": "cv", "target_is_sink": False, "mode": "ancestors"}),
+        ("dag_x_mb", {"alpha": "cv", "target_is_sink": False, "mode": "ancestors+mb"}),
+    ]
+    alpha_nosink = None
+    for v_name, v_kw in dagx_configs:
+        kw_use = dict(v_kw)
+        if v_name == "dag_x_mb" and alpha_nosink is not None:
+            kw_use["alpha"] = alpha_nosink
         t0 = time.perf_counter()
         dagx_params = {
-            "n_bootstrap": cfg["n_bootstrap"],
+            "n_bootstrap": n_boot,
             "max_cond_vars": cfg["max_cond_vars"],
             "max_features_prefilter": cfg["max_features_prefilter"],
-            "target_is_sink": False,
+            **kw_use,
         }
-        selected, _ = select_features(
-            method, X, y, top_k=top_k, task_type=task_type,
+        selected, sel_obj = select_features(
+            "dag_x", X, y, top_k=top_k, task_type=task_type,
             random_state=seed, dagx_params=dagx_params,
+        )
+        elapsed = time.perf_counter() - t0
+        if v_name == "dag_x_nosink":
+            alpha_nosink = getattr(sel_obj, "selected_alpha_", 0.05)
+        rec_p = compute_recovery_metrics(selected, true_parents)
+        rec_mb = compute_recovery_metrics(selected, true_mb)
+        rows.append({
+            "benchmark": bn_name,
+            "n_nodes": X.shape[1] + 1,
+            "n_samples": n_samples,
+            "seed": seed,
+            "method": v_name,
+            "n_selected": len(selected),
+            "n_true_parents": len(true_parents),
+            "n_true_mb": len(true_mb),
+            "precision_parents": rec_p["precision"],
+            "recall_parents": rec_p["recall"],
+            "f1_parents": rec_p["f1"],
+            "precision_mb": rec_mb["precision"],
+            "recall_mb": rec_mb["recall"],
+            "f1_mb": rec_mb["f1"],
+            "runtime_sec": elapsed,
+        })
+
+    for method in [m for m in ALL_METHODS if m != "dag_x"]:
+        t0 = time.perf_counter()
+        selected, _ = select_features(
+            method, X, y, top_k=top_k, task_type=task_type, random_state=seed,
         )
         elapsed = time.perf_counter() - t0
         rec_p = compute_recovery_metrics(selected, true_parents)
@@ -134,18 +173,79 @@ def _run_one_synth(
     top_k = cfg["top_k"]
 
     rows = []
-    for method in ALL_METHODS:
+    # True-parents oracle reference row
+    oracle_sel = sorted(true_parents)
+    rec_po = compute_recovery_metrics(oracle_sel, true_parents)
+    rec_mbo = compute_recovery_metrics(oracle_sel, true_mb)
+    rows.append({
+        "mechanism": mech,
+        "n_nodes": n_nodes,
+        "n_samples": n_samples,
+        "confounding": conf,
+        "seed": seed,
+        "method": "true_parents_oracle",
+        "n_selected": len(oracle_sel),
+        "precision_parents": rec_po["precision"],
+        "recall_parents": rec_po["recall"],
+        "f1_parents": rec_po["f1"],
+        "precision_mb": rec_mbo["precision"],
+        "recall_mb": rec_mbo["recall"],
+        "f1_mb": rec_mbo["f1"],
+        "spurious_selected": 0,
+        "runtime_sec": 0.0,
+    })
+
+    n_boot = min(100, cfg["n_bootstrap"])
+    dagx_configs = [
+        ("dag_x", {"alpha": "cv", "target_is_sink": True, "mode": "ancestors"}),
+        ("dag_x_nosink", {"alpha": "cv", "target_is_sink": False, "mode": "ancestors"}),
+        ("dag_x_mb", {"alpha": "cv", "target_is_sink": False, "mode": "ancestors+mb"}),
+    ]
+    alpha_nosink = None
+    for v_name, v_kw in dagx_configs:
+        kw_use = dict(v_kw)
+        if v_name == "dag_x_mb" and alpha_nosink is not None:
+            kw_use["alpha"] = alpha_nosink
         t0 = time.perf_counter()
         dagx_params = {
-            "n_bootstrap": cfg["n_bootstrap"],
+            "n_bootstrap": n_boot,
             "max_cond_vars": cfg["max_cond_vars"],
             "max_features_prefilter": cfg["max_features_prefilter"],
             "effect_estimator": "regression",
-            "target_is_sink": False,
+            **kw_use,
         }
-        selected, _ = select_features(
-            method, X, y, top_k=top_k, task_type="regression",
+        selected, sel_obj = select_features(
+            "dag_x", X, y, top_k=top_k, task_type="regression",
             random_state=seed, dagx_params=dagx_params,
+        )
+        elapsed = time.perf_counter() - t0
+        if v_name == "dag_x_nosink":
+            alpha_nosink = getattr(sel_obj, "selected_alpha_", 0.05)
+        rec_p = compute_recovery_metrics(selected, true_parents)
+        rec_mb = compute_recovery_metrics(selected, true_mb)
+        spurious_picked = len(set(selected) & spurious)
+        rows.append({
+            "mechanism": mech,
+            "n_nodes": n_nodes,
+            "n_samples": n_samples,
+            "confounding": conf,
+            "seed": seed,
+            "method": v_name,
+            "n_selected": len(selected),
+            "precision_parents": rec_p["precision"],
+            "recall_parents": rec_p["recall"],
+            "f1_parents": rec_p["f1"],
+            "precision_mb": rec_mb["precision"],
+            "recall_mb": rec_mb["recall"],
+            "f1_mb": rec_mb["f1"],
+            "spurious_selected": spurious_picked,
+            "runtime_sec": elapsed,
+        })
+
+    for method in [m for m in ALL_METHODS if m != "dag_x"]:
+        t0 = time.perf_counter()
+        selected, _ = select_features(
+            method, X, y, top_k=top_k, task_type="regression", random_state=seed,
         )
         elapsed = time.perf_counter() - t0
         rec_p = compute_recovery_metrics(selected, true_parents)
@@ -448,6 +548,30 @@ def run_distribution_shift(cfg: Dict) -> pd.DataFrame:
             confounding_strength=1.5,
             seed=seed,
         )
+        # True-parents oracle on synthetic_interventional
+        oracle_sel = sorted(tr_bench["true_parents"])
+        oracle_scores = evaluate_downstream(
+            tr_bench["X"], tr_bench["y"], te_bench["X"], te_bench["y"],
+            oracle_sel, "regression", seed=seed,
+        )
+        for model_name, m_dict in oracle_scores.items():
+            for proto in ("matched_k", "fixed_5"):
+                rows.append({
+                    "shift_type": "synthetic_interventional",
+                    "scenario": "spurious_intervened",
+                    "task_type": "regression",
+                    "seed": seed,
+                    "k_protocol": proto,
+                    "method": "true_parents_oracle",
+                    "model": model_name,
+                    "n_features_total": tr_bench["X"].shape[1],
+                    "n_selected": len(oracle_sel),
+                    "k_matched": len(oracle_sel),
+                    "selected_alpha": np.nan,
+                    "runtime_sec": 0.0,
+                    **m_dict,
+                })
+
         rows.extend(
             _eval_fold_methods(
                 tr_bench["X"], tr_bench["y"], te_bench["X"], te_bench["y"],
@@ -743,14 +867,55 @@ def run_scalability_and_case_study(cfg: Dict) -> pd.DataFrame:
     return df
 
 
+def run_synth_shift_oracle_patch(cfg: Dict) -> None:
+    """Add true_parents_oracle rows to synthetic_interventional in existing distribution_shift.csv."""
+    path = RESULTS_DIR / "distribution_shift.csv"
+    df = pd.read_csv(path)
+    df = df[df["method"] != "true_parents_oracle"].copy()
+    oracle_rows = []
+    for seed in cfg["seeds"]:
+        tr_bench, te_bench = generate_interventional_shift_pair(
+            n_nodes=20,
+            n_samples=1000 if cfg["mode"] == "full" else 400,
+            mechanism="linear_gaussian",
+            confounding_strength=1.5,
+            seed=seed,
+        )
+        oracle_sel = sorted(tr_bench["true_parents"])
+        oracle_scores = evaluate_downstream(
+            tr_bench["X"], tr_bench["y"], te_bench["X"], te_bench["y"],
+            oracle_sel, "regression", seed=seed,
+        )
+        for model_name, m_dict in oracle_scores.items():
+            for proto in ("matched_k", "fixed_5"):
+                oracle_rows.append({
+                    "shift_type": "synthetic_interventional",
+                    "scenario": "spurious_intervened",
+                    "task_type": "regression",
+                    "seed": seed,
+                    "k_protocol": proto,
+                    "method": "true_parents_oracle",
+                    "model": model_name,
+                    "n_features_total": tr_bench["X"].shape[1],
+                    "n_selected": len(oracle_sel),
+                    "k_matched": len(oracle_sel),
+                    "selected_alpha": np.nan,
+                    "runtime_sec": 0.0,
+                    **m_dict,
+                })
+    out = pd.concat([df, pd.DataFrame(oracle_rows)], ignore_index=True)
+    out.to_csv(path, index=False)
+    print(f"      Added {len(oracle_rows)} true_parents_oracle rows to results/distribution_shift.csv")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Run DAG-X Phase 2/2b experiments")
+    parser = argparse.ArgumentParser(description="Run DAG-X Phase 2/2b/2c experiments")
     parser.add_argument("--config", required=True, help="Path to JSON config (smoke.json or full.json)")
     parser.add_argument(
         "--steps",
         nargs="+",
         default=["pgmpy", "synthetic", "real_cv", "shift", "stability", "ablations", "scalability"],
-        choices=["pgmpy", "synthetic", "real_cv", "shift", "stability", "ablations", "scalability"],
+        choices=["pgmpy", "synthetic", "real_cv", "shift", "synth_shift_oracle", "stability", "ablations", "scalability"],
     )
     args = parser.parse_args()
 
@@ -769,6 +934,8 @@ def main():
         run_real_cv(cfg)
     if "shift" in args.steps:
         run_distribution_shift(cfg)
+    if "synth_shift_oracle" in args.steps:
+        run_synth_shift_oracle_patch(cfg)
     if "stability" in args.steps:
         run_stability(cfg)
     if "ablations" in args.steps:

@@ -28,6 +28,7 @@ METHOD_LABELS = {
     "dag_x_nosink": "DAG-X (No-Sink, CV-$\\alpha$)",
     "dag_x_mb": "DAG-X (Ancestors+MB)",
     "dag_x_bootgraph": "DAG-X (BootGraph)",
+    "true_parents_oracle": "True-Parents Oracle",
     "all_features": "All Features",
     "correlation": "Correlation",
     "mutual_info": "Mutual Info",
@@ -69,29 +70,65 @@ def make_recovery_table_and_stats() -> None:
     max_ns = synth_df["n_samples"].max()
     sub_s = synth_df[(synth_df["n_samples"] == max_ns) & (synth_df["confounding"] == 1.0)]
 
-    # Paired Wilcoxon+Holm tests across all (benchmark, n_samples, seed) and synthetic runs
-    p_pa = paired_comparison_table(
-        pgmpy_df, ["benchmark", "n_samples", "seed"], "f1_parents",
-        ref_method="dag_x", higher_is_better=True,
-    )
-    p_pa["comparison"] = "pgmpy_f1_parents"
-    p_mb = paired_comparison_table(
-        pgmpy_df, ["benchmark", "n_samples", "seed"], "f1_mb",
-        ref_method="dag_x", higher_is_better=True,
-    )
-    p_mb["comparison"] = "pgmpy_f1_mb"
-    s_pa = paired_comparison_table(
-        synth_df, ["mechanism", "n_nodes", "n_samples", "confounding", "seed"], "f1_parents",
-        ref_method="dag_x", higher_is_better=True,
-    )
-    s_pa["comparison"] = "synth_f1_parents"
-    s_sp = paired_comparison_table(
-        synth_df, ["mechanism", "n_nodes", "n_samples", "confounding", "seed"], "spurious_selected",
-        ref_method="dag_x", higher_is_better=False,
-    )
-    s_sp["comparison"] = "synth_spurious_selected"
+    # Paired Wilcoxon+Holm tests for BOTH dag_x (sink=True) and dag_x_nosink (sink=False) vs ALL 9 baselines
+    rec_frames = []
+    for ref_m in ["dag_x", "dag_x_nosink"]:
+        if ref_m not in pgmpy_df["method"].unique():
+            continue
+        p_pa = paired_comparison_table(
+            pgmpy_df[pgmpy_df["method"].isin([ref_m] + BASELINES_9)],
+            ["benchmark", "n_samples", "seed"], "f1_parents",
+            ref_method=ref_m, higher_is_better=True,
+        )
+        p_pa["ref_method"] = ref_m
+        p_pa["comparison"] = f"pgmpy_f1_parents_{ref_m}"
+        rec_frames.append(p_pa)
 
-    pd.concat([p_pa, p_mb, s_pa, s_sp], ignore_index=True).to_csv(
+        p_mb = paired_comparison_table(
+            pgmpy_df[pgmpy_df["method"].isin([ref_m] + BASELINES_9)],
+            ["benchmark", "n_samples", "seed"], "f1_mb",
+            ref_method=ref_m, higher_is_better=True,
+        )
+        p_mb["ref_method"] = ref_m
+        p_mb["comparison"] = f"pgmpy_f1_mb_{ref_m}"
+        rec_frames.append(p_mb)
+
+    for ref_m in ["dag_x", "dag_x_nosink"]:
+        if ref_m not in synth_df["method"].unique():
+            continue
+        s_pa = paired_comparison_table(
+            synth_df[synth_df["method"].isin([ref_m, "true_parents_oracle"] + BASELINES_9)],
+            ["mechanism", "n_nodes", "n_samples", "confounding", "seed"], "f1_parents",
+            ref_method=ref_m, higher_is_better=True,
+        )
+        s_pa["ref_method"] = ref_m
+        s_pa["comparison"] = f"synth_f1_parents_{ref_m}"
+        rec_frames.append(s_pa)
+
+        s_sp = paired_comparison_table(
+            synth_df[synth_df["method"].isin([ref_m, "true_parents_oracle"] + BASELINES_9)],
+            ["mechanism", "n_nodes", "n_samples", "confounding", "seed"], "spurious_selected",
+            ref_method=ref_m, higher_is_better=False,
+        )
+        s_sp["ref_method"] = ref_m
+        s_sp["comparison"] = f"synth_spurious_selected_{ref_m}"
+        rec_frames.append(s_sp)
+
+    # Also direct sink=True vs sink=False vs mb on pgmpy and synthetic
+    for df_src, idx_cols, cname in [
+        (pgmpy_df, ["benchmark", "n_samples", "seed"], "pgmpy"),
+        (synth_df, ["mechanism", "n_nodes", "n_samples", "confounding", "seed"], "synth"),
+    ]:
+        sub_v = df_src[df_src["method"].isin(["dag_x", "dag_x_nosink", "dag_x_mb"])]
+        if set(["dag_x", "dag_x_nosink"]).issubset(set(sub_v["method"].unique())):
+            tv = paired_comparison_table(
+                sub_v, idx_cols, "f1_parents", ref_method="dag_x_nosink", higher_is_better=True
+            )
+            tv["ref_method"] = "dag_x_nosink"
+            tv["comparison"] = f"{cname}_variants_f1_parents"
+            rec_frames.append(tv)
+
+    pd.concat(rec_frames, ignore_index=True).to_csv(
         RESULTS_DIR / "stats_recovery.csv", index=False
     )
 
@@ -217,6 +254,15 @@ def make_real_cv_tables_and_stats() -> None:
         t_auc["comparison"] = f"real_cv_{proto}_clf_auc_all_models"
         stat_frames.append(t_auc)
 
+        # Compare dag_x_mb against ALL 9 standard baselines as well
+        sub_mb9 = clf_all[clf_all["method"].isin(["dag_x_mb"] + BASELINES_9)]
+        t_mb = paired_comparison_table(
+            sub_mb9, ["dataset", "model", "seed", "fold"], "auc",
+            ref_method="dag_x_mb", higher_is_better=True,
+        )
+        t_mb["comparison"] = f"real_cv_{proto}_dagx_mb_vs_9baselines_auc"
+        stat_frames.append(t_mb)
+
         # Also compare dag_x variants against each other
         sub_var = clf_all[clf_all["method"].isin(["dag_x", "dag_x_nosink", "dag_x_mb"])]
         t_var = paired_comparison_table(
@@ -283,6 +329,9 @@ def make_shift_and_stability_tables_and_stats() -> None:
     for proto in protos:
         sub_s = shift_df[shift_df["k_protocol"] == proto] if has_proto else shift_df
         sub_9 = sub_s[sub_s["method"].isin(["dag_x"] + BASELINES_9)]
+        sub_interv = sub_s[
+            sub_s["method"].isin(["dag_x", "dag_x_mb", "true_parents_oracle"] + BASELINES_9)
+        ]
 
         for stype, metric, hib in [
             ("heart_site_shift", "auc", True),
@@ -290,7 +339,8 @@ def make_shift_and_stability_tables_and_stats() -> None:
             ("semi_synthetic", "auc", True),
             ("synthetic_interventional", "r2", True),
         ]:
-            part = sub_9[sub_9["shift_type"] == stype].dropna(subset=[metric])
+            src = sub_interv if stype == "synthetic_interventional" else sub_9
+            part = src[src["shift_type"] == stype].dropna(subset=[metric])
             if part.empty:
                 continue
             tbl = paired_comparison_table(
