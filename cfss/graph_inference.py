@@ -8,8 +8,8 @@ observational data using constraint-based causal discovery.
 Primary method: PC algorithm (via pgmpy)
 Fallback: Hill-Climb score-based search
 
-No human-specified causal graph is required — this is a key innovation
-of the CFSS system (Patent Claim 1, element a).
+No human-specified causal graph is required — this is a core component
+of the CFSS system.
 """
 
 import logging

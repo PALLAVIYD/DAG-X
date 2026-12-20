@@ -5,13 +5,12 @@ Step 3 — Do-Calculus Approximation Engine
 Computes P(Y | do(Xi)) for each identifiable feature using the strategy
 selected by the Identifiability Checker (Step 2).
 
-Implements three estimators (Patent Claim 1, element c):
+Implements backdoor-based causal effect estimators:
 - Backdoor adjustment (stratification + weighted average)
 - Frontdoor adjustment (two-stage regression)
 - IPW (Inverse Probability Weighting) as fallback
 
-Automatic estimator selection based on graph topology — no user
-configuration required (key patent innovation).
+Automatic estimator selection based on graph topology and variable types.
 """
 
 import logging
@@ -121,11 +120,12 @@ class DoCalculusEngine:
             return CausalEffectEstimate(feature=feature, effect_size=0.0,
                                         strategy_used=used_strategy, significant=False)
 
+        y_std = float(np.std(self._to_numeric_array(data[target])))
         if used_strategy == "regression":
             x_std = float(np.std(self._to_numeric_array(data[feature])))
-            std_effect = abs(effect) * x_std if x_std > 1e-12 else abs(effect)
+            std_effect = abs(effect) * x_std / y_std if (x_std > 1e-12 and y_std > 1e-12) else 0.0
         else:
-            std_effect = abs(effect)
+            std_effect = abs(effect) / y_std if y_std > 1e-12 else 0.0
 
         # Bootstrap confidence intervals (if enabled and n_bootstrap > 0)
         if not self.use_bootstrap_ci or self.n_bootstrap <= 0:
@@ -294,9 +294,11 @@ class DoCalculusEngine:
         if len(np.unique(treatment_v)) < 2:
             return 0.0
 
+        from sklearn.preprocessing import StandardScaler
         lr = LogisticRegression(max_iter=1000, random_state=self.random_state)
-        lr.fit(X_prop, treatment_v)
-        propensity = lr.predict_proba(X_prop)[:, 1]
+        X_prop_sc = StandardScaler().fit_transform(X_prop)
+        lr.fit(X_prop_sc, treatment_v)
+        propensity = lr.predict_proba(X_prop_sc)[:, 1]
 
         # Clip propensity to avoid division by zero
         propensity = np.clip(propensity, 0.01, 0.99)

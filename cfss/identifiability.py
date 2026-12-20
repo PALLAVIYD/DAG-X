@@ -4,7 +4,7 @@ Step 2 — Identifiability Checker
 
 Checks whether P(Y | do(Xi)) is identifiable for each feature.
 Implements backdoor criterion, frontdoor criterion, and IPW fallback.
-Non-identifiable features are flagged with explanations (Patent Claim 4).
+Non-identifiable features are flagged with explanations.
 """
 
 import logging
@@ -105,7 +105,7 @@ class IdentifiabilityChecker:
 
     def _explain_non_identifiability(self, dag: nx.DiGraph, feature: str,
                                      target: str) -> str:
-        """Generate human-readable explanation for non-identifiability (Claim 4)."""
+        """Generate human-readable explanation for non-identifiability."""
         has_fwd = nx.has_path(dag, feature, target)
         has_rev = nx.has_path(dag, target, feature)
         if not has_fwd and not has_rev:

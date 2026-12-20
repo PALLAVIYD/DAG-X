@@ -1,6 +1,6 @@
 """
-Graph Caching Module (Patent Claim 3)
-=====================================
+Graph Caching Module
+====================
 
 Caches the inferred causal DAG to disk and invalidates the cache
 upon detection of schema changes in the input dataset, thereby

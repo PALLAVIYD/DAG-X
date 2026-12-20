@@ -3,8 +3,7 @@ Step 4 — Causal Effect Ranker & Filter
 =======================================
 
 Ranks features by |ATE| (absolute causal effect magnitude) and applies
-statistical significance filtering using bootstrap confidence intervals
-(Patent Claim 5).
+statistical significance filtering using bootstrap confidence intervals.
 """
 
 import logging
@@ -68,8 +67,8 @@ class CausalEffectRanker:
                 rejected.append(est)
                 continue
 
-            # Filter 2: Minimum effect threshold
-            if est.abs_effect < self.min_effect:
+            # Filter 2: Minimum scale-free effect threshold
+            if est.rank_score < self.min_effect:
                 rejected.append(est)
                 continue
 
