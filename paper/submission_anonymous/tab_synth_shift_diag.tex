@@ -1,0 +1,26 @@
+\begin{table*}[t]
+\centering
+\caption{Synthetic interventional-shift diagnosis ($n=10$ seeds $\times$ 3 models; \texttt{results/synth\_shift\_diagnosis.csv}). With \texttt{max\_features\_prefilter=15} (\texttt{results/distribution\_shift.csv}), \texttt{dag\_x}, \texttt{dag\_x\_mb}, and \texttt{dag\_x\_nosink} all obtain $R^2 = \SynthPrefilterDagxRTwo$ ($k=5.0$).}
+\label{tab:synth_shift_diag}
+\scriptsize
+\begin{tabular}{lccccccc}
+\toprule
+Method & Shifted $R^2$ [95\% CI] & Avg.\ $k$ & True Par. & Spur.\ ($X_{\text{spur}}$) & Rev.\ ($X_{\text{rev}}$) & Noise & $p_{\text{Holm}}$ vs.\ DAG-X \\
+\midrule
+\emph{True-Parents Oracle} & 0.5134 [0.4931, 0.5332] & 7.0 & 7.0 & 0.0 & 0.0 & 0.0 & -- \\
+IAMB (MB) & 0.4285 [0.4004, 0.4571] & 5.0 & 5.0 & 0.0 & 0.0 & 0.0 & 0.0156 (Loss) \\
+LASSO & 0.4119 [0.3884, 0.4345] & 5.0 & 5.0 & 0.0 & 0.0 & 0.0 & 0.0156 (Loss) \\
+\emph{Oracle@5 (5 True Parents)} & 0.4014 [0.3752, 0.4272] & 5.0 & 5.0 & 0.0 & 0.0 & 0.0 & -- \\
+\emph{All Features (Ref.)} & 0.3803 [0.3522, 0.4099] & 19.0 & 7.0 & 4.0 & 3.0 & 5.0 & -- \\
+RF Importance & 0.1149 [0.0736, 0.1569] & 5.0 & 2.1 & 2.9 & 0.0 & 0.0 & 0.5234 (Tie) \\
+SHAP (Tree) & 0.0989 [0.0219, 0.1568] & 5.0 & 2.7 & 2.3 & 0.0 & 0.0 & 0.5801 (Tie) \\
+Permutation Imp. & 0.0685 [-0.0133, 0.1440] & 5.0 & 3.3 & 1.7 & 0.0 & 0.0 & 0.9844 (Tie) \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.0431 [-0.0391, 0.1315] & 4.9 & 3.9 & 0.9 & 0.1 & 0.0 & Ref. \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.0431 [-0.0391, 0.1315] & 4.9 & 3.9 & 0.9 & 0.1 & 0.0 & -- \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.0415 [-0.0423, 0.1303] & 5.0 & 3.9 & 0.9 & 0.2 & 0.0 & -- \\
+mRMR & 0.0331 [-0.0320, 0.0962] & 5.0 & 3.4 & 1.4 & 0.0 & 0.2 & 0.9844 (Tie) \\
+Correlation & -0.1046 [-0.1693, -0.0403] & 5.0 & 0.6 & 4.0 & 0.4 & 0.0 & 0.1855 (Tie) \\
+Mutual Info & -0.1471 [-0.2166, -0.0670] & 5.0 & 0.3 & 4.0 & 0.7 & 0.0 & 0.0820 (Tie) \\
+\bottomrule
+\end{tabular}
+\end{table*}

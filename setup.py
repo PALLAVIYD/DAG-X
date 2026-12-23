@@ -4,8 +4,6 @@ Causal Feature Selection System (CFSS)
 A machine learning feature selection system that selects features based on
 estimated causal interventional effects (do-calculus) rather than observational
 statistical correlation.
-
-Patent-pending technology.
 """
 
 from setuptools import setup, find_packages
@@ -23,12 +21,13 @@ with open("requirements.txt", "r", encoding="utf-8") as fh:
 setup(
     name="cfss",
     version="1.0.0",
-    author="CFSS Team",
+    author="[MY FULL NAME, AFFILIATION: VIT Vellore, EMAIL]",
+    author_email="[EMAIL]",
     description="Causal Feature Selection System using Do-Calculus Approximation",
     long_description=long_description,
     long_description_content_type="text/markdown",
     packages=find_packages(),
-    python_requires=">=3.9",
+    python_requires=">=3.9,<3.14",
     install_requires=requirements,
     extras_require={
         "dev": ["pytest>=7.4.0", "pytest-cov>=4.1.0"],

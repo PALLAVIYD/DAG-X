@@ -1,6 +1,6 @@
 feature,estimated_effect,ci_low,ci_high,p_value,identifiable,strategy,significant,selected,explanation
-cp,0.21544917846219505,0.16370112110643903,0.2740388736001642,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {empty}.
 thal,0.13442577177460166,0.10936297981649373,0.16182176139613774,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {empty}.
+cp,0.21544917846219505,0.16370112110643903,0.2740388736001642,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {empty}.
 restecg,0.07990936424897166,0.03074365233411286,0.1338939471803303,0.0,True,regression,True,True,Identifiable via backdoor. Adjustment set: {'chol'}.
 chol,0.0008209607918243944,-0.0005957239780337656,0.0020826147936684816,0.23,True,regression,False,False,Identifiable via backdoor. Adjustment set: {empty}.
 age,,,,,False,none,False,False,No causal path from 'age' to 'heart_disease'.

@@ -7,8 +7,8 @@
 \toprule
 Feature & Est.\ Effect & 95\% CI & Identifiable & Selected & Explanation \\
 \midrule
-\texttt{cp} & +0.215 & [+0.164, +0.274] & True & True & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
 \texttt{thal} & +0.134 & [+0.109, +0.162] & True & True & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
+\texttt{cp} & +0.215 & [+0.164, +0.274] & True & True & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
 \texttt{restecg} & +0.080 & [+0.031, +0.134] & True & True & Identifiable via backdoor. Adjustment set: \{chol\}. \\
 \texttt{chol} & +0.001 & [-0.001, +0.002] & True & False & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
 \texttt{age} & -- & -- & False & False & No causal path from 'age' to 'heart\_disease'. \\

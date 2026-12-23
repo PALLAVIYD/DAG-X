@@ -1,0 +1,26 @@
+\begin{table*}[t]
+\centering
+\caption{Downstream classification ROC-AUC across 5 real datasets (5-fold CV $\times$ 10 seeds $\times$ 3 models). 95\% bootstrap CIs are computed over the 50 dataset--seed means. Primary Friedman ranks (lower is better; $k=9$ non-trivial methods excluding \emph{All Features}) are computed at the independent dataset level ($n=5$, CD $= \NemenyiCDFive$). Note that in \texttt{matched\_k}, baselines match \texttt{dag\_x}'s fold-wise $k$ (mean $\ClfMatchedDagxNsel$), whereas \texttt{dag\_x\_mb} selects $\ClfMatchedMbNsel$ features.}
+\label{tab:real_cv_clf}
+\scriptsize
+\begin{tabular}{lcccccccc}
+\toprule
+ & \multicolumn{4}{c}{Matched-$k$ Protocol} & \multicolumn{4}{c}{Fixed-$k=5$ Protocol} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9}
+Method & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base & AUC [95\% CI] & Avg.\ $k$ & Rank ($n=5$) & DAG-X $>$ Base \\
+\midrule
+\emph{All Features (Ref.)} & 0.8735 [0.8531, 0.8943] & 17.00 & -- & 0/5 & 0.8735 [0.8531, 0.8943] & 17.00 & -- & 0/5 \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.8428 [0.8215, 0.8632] & 4.48 & 3.00$^*$ & 1/5 & 0.8428 [0.8215, 0.8632] & 4.48 & 6.20$^*$ & 1/5 \\
+SHAP (Tree) & 0.8338 [0.8151, 0.8529] & 3.44 & 1.80 & 0/5 & 0.8570 [0.8356, 0.8783] & 5.00 & 2.40 & 0/5 \\
+RF Importance & 0.8175 [0.7966, 0.8382] & 3.44 & 4.80 & 1/5 & 0.8538 [0.8333, 0.8740] & 5.00 & 3.80 & 0/5 \\
+Correlation & 0.8285 [0.8108, 0.8466] & 3.44 & 3.00 & 0/5 & 0.8527 [0.8315, 0.8740] & 5.00 & 3.00 & 0/5 \\
+LASSO & 0.8260 [0.8050, 0.8471] & 3.44 & 4.40 & 0/5 & 0.8504 [0.8264, 0.8741] & 5.00 & 3.00 & 0/5 \\
+Mutual Info & 0.8218 [0.8014, 0.8419] & 3.44 & 4.00 & 0/5 & 0.8468 [0.8231, 0.8695] & 5.00 & 4.60 & 0/5 \\
+Permutation Imp. & 0.8105 [0.7914, 0.8289] & 3.44 & 6.20 & 2/5 & 0.8448 [0.8220, 0.8675] & 5.00 & 5.80 & 0/5 \\
+IAMB (MB) & 0.8217 [0.8019, 0.8418] & 3.44 & 5.40 & 1/5 & 0.8445 [0.8209, 0.8675] & 4.96 & 6.00 & 1/5 \\
+mRMR & 0.8062 [0.7857, 0.8276] & 3.44 & 7.60 & 2/5 & 0.8326 [0.8075, 0.8567] & 5.00 & 7.60 & 0/5 \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.8125 [0.7911, 0.8332] & 3.44 & 7.80 & Ref. & 0.8125 [0.7911, 0.8332] & 3.44 & 8.80 & Ref. \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.7911 [0.7666, 0.8151] & 3.18 & -- & 4/5 & 0.7911 [0.7666, 0.8151] & 3.18 & -- & 4/5 \\
+\bottomrule
+\end{tabular}
+\end{table*}

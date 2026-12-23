@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Illustrative \texttt{get\_report()} output on Cleveland Heart Disease ($n=303$, $p=13$; format demonstration only, not causal proof).}
+\label{tab:case_study_heart}
+\scriptsize
+\begin{tabular}{lccccc}
+\toprule
+Feature & Est.\ Effect & 95\% CI & Identifiable & Selected & Explanation \\
+\midrule
+\texttt{thal} & +0.134 & [+0.109, +0.162] & True & True & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
+\texttt{cp} & +0.215 & [+0.164, +0.274] & True & True & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
+\texttt{restecg} & +0.080 & [+0.031, +0.134] & True & True & Identifiable via backdoor. Adjustment set: \{chol\}. \\
+\texttt{chol} & +0.001 & [-0.001, +0.002] & True & False & Identifiable via backdoor. Adjustment set: $\emptyset$. \\
+\texttt{age} & -- & -- & False & False & No causal path from 'age' to 'heart\_disease'. \\
+\texttt{sex} & -- & -- & False & False & No causal path from 'sex' to 'heart\_disease'. \\
+\texttt{trestbps} & -- & -- & False & False & No causal path from 'trestbps' to 'heart\_disease'. \\
+\texttt{fbs} & -- & -- & False & False & No causal path from 'fbs' to 'heart\_disease'. \\
+\texttt{thalach} & -- & -- & False & False & No causal path from 'thalach' to 'heart\_disease'. \\
+\texttt{exang} & -- & -- & False & False & No causal path from 'exang' to 'heart\_disease'. \\
+\texttt{oldpeak} & -- & -- & False & False & No causal path from 'oldpeak' to 'heart\_disease'. \\
+\texttt{slope} & -- & -- & False & False & No causal path from 'slope' to 'heart\_disease'. \\
+\texttt{ca} & -- & -- & False & False & No causal path from 'ca' to 'heart\_disease'. \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering
+\caption{Out-of-design validation on Bank Marketing (without \texttt{duration}; AUC$\uparrow$) and Wine Quality Red (RMSE$\downarrow$) across 5-fold CV $\times$ 5 seeds (\texttt{results/validation\_datasets.csv}).}
+\label{tab:validation}
+\scriptsize
+\begin{tabular}{lccccc}
+\toprule
+Method & Bank \texttt{matched\_k} AUC & Bank \texttt{fixed\_5} AUC & Wine \texttt{matched\_k} LinReg & Wine \texttt{fixed\_5} LinReg & Wine \texttt{fixed\_5} 3-Model \\
+\midrule
+\emph{All Features (Ref.)} & 0.7496 & 0.7496 & 0.6519 & 0.6519 & 0.6185 \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.6914 & 0.6914 & 0.6603 & 0.6603 & 0.6298 \\
+SHAP (Tree) & 0.6355 & 0.7060 & 0.6883 & 0.6553 & 0.6253 \\
+LASSO & 0.6311 & 0.6938 & 0.6688 & 0.6535 & 0.6238 \\
+Correlation & 0.6449 & 0.6943 & 0.6691 & 0.6577 & 0.6285 \\
+RF Importance & 0.5810 & 0.6541 & 0.6850 & 0.6537 & 0.6237 \\
+Mutual Info & 0.6535 & 0.6948 & 0.6811 & 0.6583 & 0.6305 \\
+IAMB (MB) & 0.5996 & 0.6917 & 0.6709 & 0.6547 & 0.6248 \\
+Permutation Imp. & 0.5906 & 0.6690 & 0.6883 & 0.6545 & 0.6247 \\
+mRMR & 0.6285 & 0.6755 & 0.6943 & 0.6620 & 0.6333 \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.5802 & 0.5802 & 0.6735 & 0.6735 & 0.6770 \\
+\bottomrule
+\end{tabular}
+\end{table}

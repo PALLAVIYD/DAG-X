@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\caption{Ground-truth parent and Markov-blanket recovery on 5 \texttt{pgmpy} Bayesian networks (4 sample sizes $\times$ 5 seeds = 100 runs per method). Counts denote on how many of the 5 BNs canonical DAG-X exceeds the comparator.}
+\label{tab:recovery_pgmpy}
+\scriptsize
+\begin{tabular}{lcccccc}
+\toprule
+Method & $F_1$ (Parents) & Prec. & Recall & $F_1$ (MB) & Avg.\ $k$ & Time (s) \\
+\midrule
+IAMB (MB) & 0.475 & 0.428 & 0.575 & 0.630 & 4.21 & 0.12 \\
+SHAP (Tree) & 0.465 & 0.360 & 0.684 & 0.654 & 5.00 & 1.08 \\
+LASSO & 0.457 & 0.356 & 0.665 & 0.719 & 5.00 & 0.03 \\
+RF Importance & 0.431 & 0.334 & 0.633 & 0.628 & 5.00 & 0.43 \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.409 & 0.355 & 0.554 & 0.572 & 3.91 & 5.18 \\
+Permutation Imp. & 0.407 & 0.314 & 0.605 & 0.614 & 5.00 & 2.51 \\
+Correlation & 0.394 & 0.304 & 0.583 & 0.628 & 5.00 & 0.01 \\
+mRMR & 0.393 & 0.302 & 0.585 & 0.511 & 5.00 & 0.26 \\
+Mutual Info & 0.376 & 0.286 & 0.568 & 0.544 & 5.00 & 0.26 \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.302 & 0.300 & 0.361 & 0.405 & 2.70 & 23.40 \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.302 & 0.297 & 0.361 & 0.398 & 2.67 & 24.31 \\
+\emph{All Features (Ref.)} & 0.301 & 0.183 & 1.000 & 0.524 & 19.60 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}

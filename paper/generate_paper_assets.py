@@ -427,6 +427,7 @@ def main() -> None:
     ab = pd.read_csv(RESULTS_DIR / "ablations.csv")
     ab_g = ab.groupby(["ablation_group", "param_value"])[["f1_parents", "heart_logreg_auc", "runtime_sec"]].mean()
     add_macro("AblAlphaPointZeroOneFOne", f"{ab_g.loc[('alpha', '0.01'), 'f1_parents']:.4f}")
+    add_macro("AblAlphaPointZeroOneTime", f"{ab_g.loc[('alpha', '0.01'), 'runtime_sec']:.2f}")
     add_macro("AblAlphaPointZeroFiveFOne", f"{ab_g.loc[('alpha', '0.05'), 'f1_parents']:.4f}")
     add_macro("AblAlphaCvFOne", f"{ab_g.loc[('alpha', 'cv'), 'f1_parents']:.4f}")
     add_macro("AblAlphaCvTime", f"{ab_g.loc[('alpha', 'cv'), 'runtime_sec']:.2f}")
@@ -434,6 +435,9 @@ def main() -> None:
     add_macro("AblEstRegFOne", f"{ab_g.loc[('effect_estimator', 'regression'), 'f1_parents']:.4f}")
     add_macro("AblEstIpwFOne", f"{ab_g.loc[('effect_estimator', 'ipw'), 'f1_parents']:.4f}")
     add_macro("AblEstStratFOne", f"{ab_g.loc[('effect_estimator', 'stratified'), 'f1_parents']:.4f}")
+    add_macro("AblEstRegHeartAuc", f"{ab_g.loc[('effect_estimator', 'regression'), 'heart_logreg_auc']:.4f}")
+    add_macro("AblEstIpwHeartAuc", f"{ab_g.loc[('effect_estimator', 'ipw'), 'heart_logreg_auc']:.4f}")
+    add_macro("AblEstStratHeartAuc", f"{ab_g.loc[('effect_estimator', 'stratified'), 'heart_logreg_auc']:.4f}")
 
     lines = [
         r"\begin{table}[t]",
@@ -503,6 +507,60 @@ def main() -> None:
         lines.append(f"\\texttt{{{r['feature']}}} & {eff} & {ci} & {r['identifiable']} & {r['selected']} & {expl} \\\\")
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
     write_tex(TABLES_DIR / "tab_case_study_heart.tex", "\n".join(lines))
+
+    # 9b. OUT-OF-DESIGN VALIDATION DATASETS
+    val_path = RESULTS_DIR / "validation_datasets.csv"
+    if val_path.exists():
+        val_df = pd.read_csv(val_path)
+        bm = val_df[val_df["dataset"] == "bank_marketing"]
+        wq = val_df[val_df["dataset"] == "wine_quality_red"]
+        bm_m = bm[bm["k_protocol"] == "matched_k"].groupby("method")[["auc", "n_selected"]].mean()
+        bm_f = bm[bm["k_protocol"] == "fixed_5"].groupby("method")[["auc", "n_selected"]].mean()
+        wq_lin_m = wq[(wq["k_protocol"] == "matched_k") & (wq["model"] == "linreg")].groupby("method")[["rmse", "n_selected"]].mean()
+        wq_lin_f = wq[(wq["k_protocol"] == "fixed_5") & (wq["model"] == "linreg")].groupby("method")[["rmse", "n_selected"]].mean()
+        wq_all_m = wq[wq["k_protocol"] == "matched_k"].groupby("method")[["rmse", "n_selected"]].mean()
+        wq_all_f = wq[wq["k_protocol"] == "fixed_5"].groupby("method")[["rmse", "n_selected"]].mean()
+
+        add_macro("ValBankDagxAuc", f"{bm_m.loc['dag_x', 'auc']:.4f}")
+        add_macro("ValBankDagxNsel", f"{bm_m.loc['dag_x', 'n_selected']:.2f}")
+        add_macro("ValBankMbAuc", f"{bm_m.loc['dag_x_mb', 'auc']:.4f}")
+        add_macro("ValBankMiMatchedAuc", f"{bm_m.loc['mutual_info', 'auc']:.4f}")
+        add_macro("ValBankShapMatchedAuc", f"{bm_m.loc['shap_tree', 'auc']:.4f}")
+        add_macro("ValBankShapFixedAuc", f"{bm_f.loc['shap_tree', 'auc']:.4f}")
+        add_macro("ValBankAllAuc", f"{bm_m.loc['all_features', 'auc']:.4f}")
+
+        add_macro("ValWineDagxLinRmse", f"{wq_lin_m.loc['dag_x', 'rmse']:.4f}")
+        add_macro("ValWineDagxNsel", f"{wq_lin_m.loc['dag_x', 'n_selected']:.2f}")
+        add_macro("ValWineLassoMatchedLinRmse", f"{wq_lin_m.loc['lasso', 'rmse']:.4f}")
+        add_macro("ValWineMrmrMatchedLinRmse", f"{wq_lin_m.loc['mrmr', 'rmse']:.4f}")
+        add_macro("ValWineLassoFixedLinRmse", f"{wq_lin_f.loc['lasso', 'rmse']:.4f}")
+        add_macro("ValWineDagxAllRmse", f"{wq_all_m.loc['dag_x', 'rmse']:.4f}")
+        add_macro("ValWineMbAllRmse", f"{wq_all_m.loc['dag_x_mb', 'rmse']:.4f}")
+        add_macro("ValWineFixedRfAllRmse", f"{wq_all_f.loc['rf_importance', 'rmse']:.4f}")
+        add_macro("ValWineAllFeatRmse", f"{wq_all_m.loc['all_features', 'rmse']:.4f}")
+
+        v_lines = [
+            r"\begin{table}[t]",
+            r"\centering",
+            r"\caption{Out-of-design validation on Bank Marketing (without \texttt{duration}; AUC$\uparrow$) and Wine Quality Red (RMSE$\downarrow$) across 5-fold CV $\times$ 5 seeds (\texttt{results/validation\_datasets.csv}).}",
+            r"\label{tab:validation}",
+            r"\scriptsize",
+            r"\begin{tabular}{lccccc}",
+            r"\toprule",
+            r"Method & Bank \texttt{matched\_k} AUC & Bank \texttt{fixed\_5} AUC & Wine \texttt{matched\_k} LinReg & Wine \texttt{fixed\_5} LinReg & Wine \texttt{fixed\_5} 3-Model \\",
+            r"\midrule",
+        ]
+        val_order = [
+            "all_features", "dag_x_mb", "shap_tree", "lasso", "correlation",
+            "rf_importance", "mutual_info", "iamb", "perm_importance", "mrmr", "dag_x",
+        ]
+        for m in val_order:
+            v_lines.append(
+                f"{METHOD_TEX[m]} & {bm_m.loc[m, 'auc']:.4f} & {bm_f.loc[m, 'auc']:.4f} & "
+                f"{wq_lin_m.loc[m, 'rmse']:.4f} & {wq_lin_f.loc[m, 'rmse']:.4f} & {wq_all_f.loc[m, 'rmse']:.4f} \\\\"
+            )
+        v_lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
+        write_tex(TABLES_DIR / "tab_validation.tex", "\n".join(v_lines))
 
     # Write macros_numbers.tex
     write_tex(PAPER_DIR / "macros_numbers.tex", "\n".join(macros) + "\n")
@@ -587,7 +645,7 @@ def main() -> None:
     ax.text(5.5, 4.88, "Does PC-Based Causal Feature Selection Pay Off? Empirical Evaluation of DAG-X", ha="center", va="center", fontsize=12, fontweight="bold", color="#1b263b")
 
     boxes = [
-        (0.3, 2.7, 3.2, 1.8, "#edf2f4", "#1b263b", "System Under Test: DAG-X (cfss)\n1. PC DAG (+ sink / CV-alpha)\n2. Backdoor / Frontdoor / IPW check\n3. Effect estimation (reg / strat / IPW)\n4. Bootstrap CI filter & rank"),
+        (0.3, 2.7, 3.2, 1.8, "#edf2f4", "#1b263b", "System Under Test: DAG-X (cfss)\n1. PC DAG (+ sink / CV-alpha)\n2. Backdoor check on inferred DAG\n3. Effect estimation (reg / strat / IPW)\n4. Bootstrap CI filter & rank"),
         (3.9, 2.7, 3.2, 1.8, "#edf6f9", "#006d77", f"Ground-Truth Recovery\npgmpy (5 BNs): DAG-X F1={pg_g.loc['dag_x','f1_parents']:.3f}\nvs IAMB={pg_g.loc['iamb','f1_parents']:.3f} (0/5 wins)\nSynth SCMs: beats Corr/MI/mRMR/RF\nbut trails IAMB ({sy_g.loc['iamb','f1_parents']:.3f}) & LASSO"),
         (7.5, 2.7, 3.2, 1.8, "#fff1e6", "#9c6644", f"Real Downstream & Stability\n5-DS Clf (matched-k): {clf_tables['matched_k']['dag_x']['mu']:.3f}\nvs SHAP={clf_tables['matched_k']['shap_tree']['mu']:.3f} (worse 5/5)\nStability (Jaccard): {st_g.loc['dag_x','jaccard']:.3f}\nvs Corr={st_g.loc['correlation','jaccard']:.3f} (lower 6/6)"),
         (0.3, 0.35, 5.0, 2.0, "#fde2e4", "#9d0208", f"Latent-Confounder Failure Under Intervention\nUnobserved U violates causal sufficiency:\nDAG-X picks {diag_roles.loc['dag_x','spurious_intervened']:.1f} intervened spurious features/run -> R2={diag_piv['dag_x'].mean():.3f}\nvs IAMB={diag_piv['iamb'].mean():.3f}, LASSO={diag_piv['lasso'].mean():.3f}, Oracle={diag_piv['true_parents_oracle'].mean():.3f}"),

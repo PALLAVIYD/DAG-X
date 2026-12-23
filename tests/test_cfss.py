@@ -701,6 +701,46 @@ class TestPhase1Hardening:
                 f"{base_sel.selected_features_} to {scaled_sel.selected_features_}"
             )
 
+    def test_scale_and_shift_invariance_comprehensive(self):
+        """Rescaling and shifting columns leaves selected_features_ unchanged across estimators, modes, and tasks."""
+        rng = np.random.RandomState(42)
+        n = 400
+        Z = rng.normal(0, 1, n)
+        X1 = 0.6 * Z + rng.normal(0, 1, n)
+        X2 = 0.5 * Z + rng.normal(0, 1, n)
+        X3 = rng.normal(0, 1, n)
+        y_reg = pd.Series(2.0 * X1 + 1.0 * X2 + 0.5 * X3 + 0.7 * Z + rng.normal(0, 0.3, n), name="Y")
+        y_clf = pd.Series((y_reg > y_reg.median()).astype(int), name="Y")
+        X = pd.DataFrame({"X1": X1, "X2": X2, "X3": X3, "Z": Z})
+
+        X_transformed = X.copy()
+        X_transformed["X1"] = X_transformed["X1"] * 1000.0 + 500.0
+        X_transformed["Z"] = X_transformed["Z"] * 0.01 - 250.0
+
+        for task_name, y in [("regression", y_reg), ("classification", y_clf)]:
+            for est in ("stratified", "regression", "ipw", "auto"):
+                for mode in ("ancestors", "ancestors+mb"):
+                    base_sel = CausalFeatureSelector(
+                        n_bootstrap=20,
+                        top_k=2,
+                        min_effect=0.05,
+                        effect_estimator=est,
+                        mode=mode,
+                        random_state=42,
+                    ).fit(X, y)
+                    mod_sel = CausalFeatureSelector(
+                        n_bootstrap=20,
+                        top_k=2,
+                        min_effect=0.05,
+                        effect_estimator=est,
+                        mode=mode,
+                        random_state=42,
+                    ).fit(X_transformed, y)
+                    assert mod_sel.selected_features_ == base_sel.selected_features_, (
+                        f"Invariance failed for {task_name}/{est}/{mode}: "
+                        f"{base_sel.selected_features_} vs {mod_sel.selected_features_}"
+                    )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

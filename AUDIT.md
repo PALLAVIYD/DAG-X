@@ -22,7 +22,7 @@ This document summarizes the Phase 0 codebase audit of `cfss/`, `demo/`, `dashbo
 
 - `setup.py` registers `cfss=cfss.selector:main`.
 - `cfss.selector:main` exists at `cfss/selector.py:265-302`.
-- Note: in the local environment prior to this audit, `cfss` was editable-installed from an external path (`C:\Users\hp\Desktop\summ`). Installing `pip install -e . --no-deps` from the repository root resolves `cfss` to this repository.
+- Note: in the local environment prior to this audit, `cfss` was editable-installed from an external path. Installing `pip install -e . --no-deps` from the repository root resolves `cfss` to this repository.
 - In `main()`, `cache_graph` previously defaulted to `True` (creating `.cfss_cache/` in the working directory). Verified `main()` works end-to-end on CSV inputs via unit test.
 
 ---

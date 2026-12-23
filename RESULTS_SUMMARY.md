@@ -6,7 +6,7 @@ All numbers below are computed directly from CSV outputs in `results/` (`recover
 
 ## 1. Canonical Configuration & Provenance
 
-The canonical `DAG-X` configuration (`dag_x`) was **frozen before Phase 2c runs, after design changes following Phase 2** (full provenance in [DESIGN_CHANGES.md](file:///C:/Projects/DAG-X-main%20(1)/DAG-X-main/DESIGN_CHANGES.md)):
+The canonical `DAG-X` configuration (`dag_x`) was **frozen before Phase 2c runs, after design changes following Phase 2** (full provenance in [DESIGN_CHANGES.md](DESIGN_CHANGES.md)):
 - **`mode = "ancestors"`** (hybrid predictive variant `dag_x_mb` uses `mode = "ancestors+mb"`, `target_is_sink = False`)
 - **`target_is_sink = True`** via `ExpertKnowledge` (with `target_is_sink = False` reported separately as `dag_x_nosink` on ground-truth graph benchmarks where $Y$ has observed children)
 - **`alpha = "cv"`** (3-fold inner CV over $\{0.01, 0.05, 0.1, 0.2\}$ inside `fit()` only)

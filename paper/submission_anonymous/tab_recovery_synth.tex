@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Ground-truth parent recovery on synthetic SCMs (18 mechanism $\times$ dimension $\times$ sample $\times$ confounding configurations $\times$ 5 seeds). Holm-corrected Wilcoxon $p_{\text{Holm}}$ vs.\ canonical DAG-X is computed across the $n=18$ independent configurations against the 8 non-trivial baselines.}
+\label{tab:recovery_synth}
+\scriptsize
+\begin{tabular}{lccccccc}
+\toprule
+Method & $F_1$ (Parents) & Prec. & Recall & $F_1$ (MB) & Spur.\ Sel. & Time (s) & $p_{\text{Holm}}$ vs.\ DAG-X \\
+\midrule
+\emph{True-Parents Oracle} & 1.000 & 1.000 & 1.000 & 0.824 & 0.00 & 0.00 & -- \\
+IAMB (MB) & 0.831 & 0.998 & 0.713 & 0.665 & 0.01 & 0.34 & 0.0015 (Loss) \\
+LASSO & 0.811 & 0.973 & 0.695 & 0.649 & 0.13 & 0.08 & 0.0015 (Loss) \\
+Permutation Imp. & 0.700 & 0.840 & 0.600 & 0.567 & 0.74 & 5.09 & 0.0015 (Loss) \\
+SHAP (Tree) & 0.628 & 0.753 & 0.538 & 0.510 & 1.18 & 3.43 & 0.0142 (Loss) \\
+RF Importance & 0.580 & 0.696 & 0.497 & 0.479 & 1.41 & 2.83 & 0.9248 (Tie) \\
+mRMR & 0.572 & 0.687 & 0.490 & 0.486 & 0.94 & 0.38 & 0.9248 (Tie) \\
+\textbf{DAG-X (Anc+MB, No-Sink)} & 0.561 & 0.673 & 0.481 & 0.563 & 0.78 & 8.05 & -- \\
+DAG-X (No-Sink, CV-$\alpha$) & 0.561 & 0.676 & 0.479 & 0.561 & 0.78 & 62.97 & -- \\
+\textbf{DAG-X} (Sink, CV-$\alpha$) & 0.556 & 0.669 & 0.476 & 0.562 & 0.78 & 61.82 & Ref. \\
+\emph{All Features (Ref.)} & 0.471 & 0.316 & 1.000 & 0.607 & 4.00 & 0.00 & -- \\
+Mutual Info & 0.287 & 0.344 & 0.246 & 0.342 & 2.42 & 0.39 & 0.0015 (Win) \\
+Correlation & 0.278 & 0.333 & 0.238 & 0.290 & 2.82 & 0.01 & 0.0015 (Win) \\
+\bottomrule
+\end{tabular}
+\end{table}
