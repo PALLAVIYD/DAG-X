@@ -40,3 +40,8 @@ experiments/data_cache/
 cfss.egg-info/
 build/
 dist/
+
+# Local-only submission files (contain author identity)
+paper/submission_title_page/
+paper/declarations.md
+paper/cover_letter.md
