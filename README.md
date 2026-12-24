@@ -27,7 +27,7 @@ Full benchmark tables and provenance are documented in [RESULTS_SUMMARY.md](RESU
 
 ## Installation
 
-Tested on **Python 3.13.5** with exact dependency versions pinned in `requirements.txt` and `environment.yml`.
+Supports **Python 3.11–3.13** (tested and results generated on **Python 3.13.5** with exact dependency versions pinned in `requirements.txt` and `environment.yml`).
 
 ### Using Conda (Recommended)
 ```bash

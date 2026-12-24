@@ -3,7 +3,7 @@ channels:
   - conda-forge
   - defaults
 dependencies:
-  # Python version used to produce results/
+  # Supports Python 3.11-3.13; pinned to 3.13.5 used to produce results/
   - python=3.13.5
 
   # Core dependencies
