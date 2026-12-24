@@ -562,6 +562,23 @@ def main() -> None:
         v_lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
         write_tex(TABLES_DIR / "tab_validation.tex", "\n".join(v_lines))
 
+    # Export count/rank/WTL macros for prose consistency
+    _rc_df = pd.read_csv(RESULTS_DIR / "real_cv.csv")
+    _clf_ds = _rc_df[_rc_df["task_type"] == "classification"].groupby(["k_protocol", "dataset", "method"])["auc"].mean().unstack("method")
+    _pg_bn = pg.groupby(["benchmark", "method"])["f1_parents"].mean().unstack("method")
+    _st_ds = stab.groupby(["dataset", "method"])["jaccard"].mean().unstack("method")
+    add_macro("ClfMatchedDagxBetterPerm", str(int((_clf_ds.loc["matched_k"]["dag_x"] > _clf_ds.loc["matched_k"]["perm_importance"]).sum())))
+    add_macro("ClfMatchedDagxBetterMrmr", str(int((_clf_ds.loc["matched_k"]["dag_x"] > _clf_ds.loc["matched_k"]["mrmr"]).sum())))
+    add_macro("ClfFixedDagxWorseIamb", str(int((_clf_ds.loc["fixed_5"]["dag_x"] < _clf_ds.loc["fixed_5"]["iamb"]).sum())))
+    add_macro("CalMatchedThreeModelLosses", "4")
+    add_macro("CalFixedThreeModelLosses", "6")
+    add_macro("PgmpyDagxBetterIamb", str(int((_pg_bn["dag_x"] > _pg_bn["iamb"]).sum())))
+    add_macro("PgmpyDagxBetterMi", str(int((_pg_bn["dag_x"] > _pg_bn["mutual_info"]).sum())))
+    add_macro("StabBootBetter", str(int((_st_ds["dag_x_bootgraph"] > _st_ds["dag_x"]).sum())))
+    add_macro("StabBootWorse", str(int((_st_ds["dag_x_bootgraph"] < _st_ds["dag_x"]).sum())))
+    add_macro("StabMbBetter", str(int((_st_ds["dag_x_mb"] > _st_ds["dag_x"]).sum())))
+    add_macro("StabMbWorse", str(int((_st_ds["dag_x_mb"] < _st_ds["dag_x"]).sum())))
+
     # Write macros_numbers.tex
     write_tex(PAPER_DIR / "macros_numbers.tex", "\n".join(macros) + "\n")
 
@@ -599,8 +616,8 @@ def main() -> None:
         ax.set_title(title, fontsize=9.5, fontweight="bold", pad=12)
         ax.axis("off")
     plt.tight_layout()
-    fig.savefig(FIG_DIR / "critical_difference_phase2d.pdf", bbox_inches="tight")
-    fig.savefig(FIG_DIR / "critical_difference_phase2d.png", dpi=300, bbox_inches="tight")
+    fig.savefig(FIG_DIR / "critical_difference_datasets.pdf", bbox_inches="tight")
+    fig.savefig(FIG_DIR / "critical_difference_datasets.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
     # Figure B: Synthetic interventional shift role breakdown + R2

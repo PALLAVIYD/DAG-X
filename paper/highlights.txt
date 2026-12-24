@@ -1,5 +1,5 @@
 - Auditable PC + backdoor causal selector (DAG-X) with structured explanations.
 - Beats correlation and MI on synthetic parent recovery (2W/2T/4L), trails IAMB/LASSO.
 - Loses to SHAP, correlation, and IAMB on real CV AUC, stability, and runtime.
-- Latent confounding breaks PC backdoor flags under interventional shift (R2=0.0431).
+- Latent confounding breaks PC backdoor flags under interventional shift (R2=0.0573).
 - Out-of-design validation on Bank Marketing and Wine Quality confirms trade-offs.
